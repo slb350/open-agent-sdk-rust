@@ -16,7 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Tests
 
-- Added an integration test pinning that `query()` invokes no hooks and sends the prompt unmodified.
+- Added an integration test pinning that `query()` invokes no hooks and executes no tools, even
+  with `auto_execute_tools(true)` and a streamed tool call, and sends the prompt unmodified.
 
 ## [0.11.12] - 2026-11-23
 
