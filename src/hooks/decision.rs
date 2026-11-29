@@ -10,7 +10,8 @@ pub struct HookDecision {
     continue_execution: bool,
 
     /// For PreToolUse hooks: If set, replaces the original tool input with this value.
-    /// The tool will execute with this modified input instead of the original.
+    /// The tool will execute with this modified input instead of the original. For PostToolUse
+    /// hooks the value replaces the tool result recorded in history instead.
     modified_input: Option<Value>,
 
     /// For UserPromptSubmit hooks: If set, replaces the user's prompt with this value.
