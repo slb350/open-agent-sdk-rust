@@ -7,6 +7,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Maintenance
+
+- Refreshed the nine Rust-1.85-compatible lockfile entries `cargo update` can move: `cc` 1.12.0,
+  `clap` 4.6.10, `clap_builder` 4.6.10, `find-msvc-tools` 0.1.16, `h2` 0.4.21, `hyper` 1.13.0,
+  `ipnet` 2.12.3, `zerocopy` 0.8.66, and `zerocopy-derive` 0.8.66. No package enters or leaves the
+  lock, which stays at 197 entries. Upstream notes for each change:
+
+  - `hyper` 1.13.0, reached through `reqwest`, adds an executor getter for the HTTP/2 server and
+    client (#4250) and fixes request paths this SDK drives: a parked h2 request now fails with a
+    connection error when the connection closes instead of hanging (#4275), `SendRequest` no longer
+    reports ready while a request is still pending (#4247), a final body chunk shorter than
+    `Content-Length` is an error rather than a silent truncation (#4270), `Content-Length` is
+    dropped when a response also carries `Transfer-Encoding` (#4264), every header named in a
+    `Connection` header is stripped (#4271), and in-flight requests drain before dispatcher
+    shutdown (#4222) (<https://github.com/hyperium/hyper/releases/tag/v1.13.0>). Its notes label
+    none of this a security release.
+  - `h2` 0.4.21 (`hyper` and `reqwest`) preserves a received `END_STREAM` across a connection error
+    or EOF (#977), requeues flow-control credit released when the receive window shrinks (#1002),
+    keeps GOAWAY errors (#1005), never indexes sensitive exact dynamic-table HPACK matches (#996),
+    bounds concurrent reset streams and shortens the default maximum concurrent stream duration to
+    five seconds (#1011, #1012, #1013), and allows one empty frame after a regular data frame
+    (#1014) (<https://github.com/hyperium/h2/releases/tag/v0.4.21>).
+  - `ipnet` 2.12.3 (`hyper-util` ← `reqwest`) has no upstream release page, tag or changelog past
+    2.12.1, so upstream states nothing about the difference and no description is quoted here.
+  - `cc` 1.12.0 with `find-msvc-tools` 0.1.16 are build-dependencies of `openssl-sys` on reqwest's
+    native-TLS path. 1.12.0 passes `CPPFLAGS` to C and C++ compiles (#2115), lets the MSVC archiver
+    find `Ole32.lib` and other objects given by name (#2114), and sets `/machine:arm64ec` for
+    `arm64ec-pc-windows-msvc` (#2111), regenerating target info (#2118); the paired
+    `find-msvc-tools` release guards a null `BSTR` and an infinite loop in the COM enumerator
+    (#2119) (<https://github.com/rust-lang/cc-rs/releases/tag/cc-v1.12.0>).
+  - The remaining four are dev-only, reached through `criterion`: `clap` 4.6.10 with
+    `clap_builder` 4.6.10 reduces per-argument parse overhead
+    (<https://github.com/clap-rs/clap/releases/tag/v4.6.10>), and `zerocopy` 0.8.65–0.8.66 with
+    `zerocopy-derive` — through `half` and `ciborium` — is CI, proof and documentation work plus a
+    fresh ASCII `___ZcField_` prefix for derive field markers (#3930, #4246, #4349)
+    (<https://github.com/google/zerocopy/releases/tag/v0.8.65>,
+    <https://github.com/google/zerocopy/releases/tag/v0.8.66>).
+
+  `cargo audit` and `osv-scanner` report no vulnerability, warning or OSV finding before or after
+  the update, so no `Cargo.toml` requirement changed and nothing is ignored or allowlisted. The
+  MSRV holds AGENTS.md records — `criterion` 0.7.0, `idna_adapter` 1.2.1, `encoding_rs` 0.8.35 with
+  the `icu_*` 2.1.x chain, and `reqwest` 0.12.28, whose 0.13.5 is semver-major and belongs to a
+  release that reworks the public `Error::Http` boundary — remain in place and none was forced with
+  `--precise`. The updated lockfile passes
+  `cargo +1.85 check --all-features --all-targets --workspace --locked`. No public API changed.
+
 ## [0.11.12] - 2026-11-23
 
 This patch release optimizes streaming, image handling, request assembly, and tool-loop history
