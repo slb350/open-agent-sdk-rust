@@ -475,7 +475,7 @@ while let Some(block) = client.receive().await? {
 - **Type-safe schemas** - Automatic JSON schema generation from parameters
 - **Both protocols** - The same tool definitions serve OpenAI function calling and Anthropic tool use
 - **Clean builder API** - Fluent API for tool definition
-- **Hook integration** - PreToolUse/PostToolUse hooks work in both modes
+- **Hook integration** - PreToolUse/PostToolUse hooks run when `auto_execute_tools(true)` executes the tools; in manual mode you execute tools yourself and they do not run
 
 See `examples/calculator_tools.rs` and `examples/auto_execution_demo.rs` for complete examples.
 
@@ -715,9 +715,12 @@ let mut client = Client::new(options)?;
 
 **PostToolUse** - Fires after the tool completes and before the final result is committed
 
-- **Observational** (tool already executed)
+- The tool has already executed, so a decision cannot undo it or block it
 - Use for audit logging, metrics, result validation
-- Return `None` or `Some(HookDecision::...)`
+- Return `None` to observe and let later hooks run
+- Return `Some(HookDecision::modify_input(value, reason))` to replace the result the model sees;
+  the `value` becomes the tool result. Other decisions leave the result unchanged
+- Runs only during automatic tool execution
 
 Every hook event exposes `history` as `Vec<serde_json::Value>`, with one structured
 JSON object per internal `Message` (`role` plus typed `content` blocks). Prompt and
@@ -780,7 +783,9 @@ let hooks = hooks.add_post_tool_use(move |event| {
 - Hooks run **sequentially** in the order registered
 - **First non-None decision wins** (short-circuit behavior)
 - Hooks run **inline on async runtime** (spawn tasks for heavy work)
-- Works with both **Client** and **query()** function
+- Hooks belong to **Client**: `UserPromptSubmit` runs in `Client::send`, and the pre- and
+  post-tool hooks run during automatic tool execution. `query()` is a single-turn call that
+  never runs hooks
 
 See `examples/hooks_example.rs` and `examples/multi_tool_agent.rs` for comprehensive patterns.
 
@@ -1385,7 +1390,7 @@ let truncated = truncate_messages(client.history(), 10, true);
 open-agent-sdk-rust/
 ├── src/
 │   ├── client.rs          # Public client module docs/imports and fragment orchestration
-│   ├── client/            # Query, send, send_message, setup, streaming, receive, history, state, and tests
+│   ├── client/            # Query, send, send_message, setup, request assembly, streaming, receive, history, state, and tests
 │   ├── config.rs          # Provider helpers (Provider, get_base_url, get_model)
 │   ├── context.rs         # Token estimation and truncation
 │   ├── error.rs           # Error types

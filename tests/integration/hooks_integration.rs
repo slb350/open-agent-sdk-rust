@@ -3,7 +3,10 @@
 use crate::common::{
     self, DONE, MockResponse, MockServer, sse_frame, sse_server, text_chunk, tool_chunk,
 };
-use open_agent::{AgentOptions, Client, ContentBlock, Error, HookDecision, Hooks, tool};
+use futures::StreamExt;
+use open_agent::{
+    AgentOptions, Client, ContentBlock, Error, HookDecision, Hooks, StreamEvent, query, tool,
+};
 use serde_json::{Value, json};
 use std::sync::{
     Arc, Mutex,
@@ -279,4 +282,50 @@ async fn auto_continuation_proceeds_when_a_hook_blocks_empty_prompts() {
     // A caller who submits an empty prompt is still subject to the hook.
     let error = client.send("").await.expect_err("the hook blocks it");
     assert!(error.to_string().contains("empty prompts are not allowed"));
+}
+
+#[tokio::test]
+async fn query_runs_no_hooks_and_sends_the_prompt_unmodified() {
+    // The reply carries text and a tool call, and the tool is registered with automatic
+    // execution on, so each hook kind would have had its trigger had query() run hooks.
+    let server = sse_server(
+        text_chunk("pong", None)
+            + &tool_chunk("call-1", "double", r#"{"value":21}"#)
+            + &text_chunk("", Some("tool_calls"))
+            + DONE,
+    )
+    .await;
+    let hooks = Hooks::new()
+        .add_user_prompt_submit(|_| async { panic!("query invoked a user-prompt hook") })
+        .add_pre_tool_use(|_| async { panic!("query invoked a pre-tool hook") })
+        .add_post_tool_use(|_| async { panic!("query invoked a post-tool hook") });
+    let options = AgentOptions::builder()
+        .model("m")
+        .base_url(format!("{}/v1", server.uri()))
+        .hooks(hooks)
+        .auto_execute_tools(true)
+        .tool(tool("double", "Double a value").build(|_| async { panic!("query executed a tool") }))
+        .build()
+        .unwrap();
+
+    let mut stream = query("ping", &options).await.unwrap();
+    let mut text = String::new();
+    let mut calls = Vec::new();
+    while let Some(event) = stream.next().await {
+        match event.unwrap() {
+            StreamEvent::Block(ContentBlock::Text(block)) => text.push_str(&block.text),
+            StreamEvent::Block(ContentBlock::ToolUse(call)) => calls.push(call),
+            _ => {}
+        }
+    }
+
+    assert_eq!(text, "pong");
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].id(), "call-1");
+    assert_eq!(calls[0].input(), &json!({"value": 21}));
+    let requests = server.received_requests();
+    assert_eq!(requests.len(), 1, "query() sends no continuation");
+    let body: Value = requests[0].body_json().unwrap();
+    assert_eq!(body["messages"].as_array().unwrap().len(), 1);
+    assert_eq!(body["messages"][0]["content"], "ping");
 }

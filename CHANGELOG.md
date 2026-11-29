@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation
+
+- Corrected the README's lifecycle-hook section: `query()` never runs hooks, pre- and post-tool
+  hooks run only during automatic tool execution (not "in both modes"), and a `PostToolUse`
+  `modify_input` decision replaces the tool result rather than being merely observational. The
+  project-structure listing now mentions `src/client/request.rs`.
+
+### Tests
+
+- Added an integration test pinning that `query()` invokes no hooks and executes no tools, even
+  with `auto_execute_tools(true)` and a streamed tool call, and sends the prompt unmodified.
+
 ## [0.11.12] - 2026-11-23
 
 This patch release optimizes streaming, image handling, request assembly, and tool-loop history
