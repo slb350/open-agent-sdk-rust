@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation
+
+- Corrected the README's lifecycle-hook section: `query()` never runs hooks, pre- and post-tool
+  hooks run only during automatic tool execution (not "in both modes"), and a `PostToolUse`
+  `modify_input` decision replaces the tool result rather than being merely observational. The
+  project-structure listing now mentions `src/client/request.rs`.
+
+### Tests
+
+- Added an integration test pinning that `query()` invokes no hooks and executes no tools, even
+  with `auto_execute_tools(true)` and a streamed tool call, and sends the prompt unmodified.
+
 ### Maintenance
 
 - Refreshed the nine Rust-1.85-compatible lockfile entries `cargo update` can move: `cc` 1.12.0,
@@ -16,13 +28,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   - `hyper` 1.13.0, reached through `reqwest`, adds an executor getter for the HTTP/2 server and
     client (#4250) and fixes request paths this SDK drives: a parked h2 request now fails with a
-    connection error when the connection closes instead of hanging (#4275), `SendRequest` no longer
-    reports ready while a request is still pending (#4247), a final body chunk shorter than
-    `Content-Length` is an error rather than a silent truncation (#4270), `Content-Length` is
-    dropped when a response also carries `Transfer-Encoding` (#4264), every header named in a
-    `Connection` header is stripped (#4271), and in-flight requests drain before dispatcher
-    shutdown (#4222) (<https://github.com/hyperium/hyper/releases/tag/v1.13.0>). Its notes label
-    none of this a security release.
+    connection error when the connection closes (#4275), `SendRequest` no longer reports ready
+    while a request is still pending (#4247), a final body chunk shorter than `Content-Length` is
+    an error (#4270), `Content-Length` is dropped when a response also carries
+    `Transfer-Encoding` (#4264), every header named in a `Connection` header is stripped (#4271),
+    and in-flight requests drain before dispatcher shutdown (#4222)
+    (<https://github.com/hyperium/hyper/releases/tag/v1.13.0>). Its notes label none of this a
+    security release.
   - `h2` 0.4.21 (`hyper` and `reqwest`) preserves a received `END_STREAM` across a connection error
     or EOF (#977), requeues flow-control credit released when the receive window shrinks (#1002),
     keeps GOAWAY errors (#1005), never indexes sensitive exact dynamic-table HPACK matches (#996),
