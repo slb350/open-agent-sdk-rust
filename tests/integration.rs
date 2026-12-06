@@ -1,6 +1,6 @@
 //! Consolidated SDK integration tests.
 //!
-//! Compiling stateless SDK integration tests in one crate avoids linking 20 separate
+//! Compiling stateless SDK integration tests in one crate avoids linking 21 separate
 //! ~15 MB executables on every test build and every mutation run. Tests requiring
 //! process-global isolation (`config_env_test.rs`, `debug_logging_test.rs`) remain
 //! standalone binaries.
@@ -27,5 +27,6 @@ mod integration {
     mod regression_stream_flush;
     mod regression_tool_call_index;
     mod send_message;
+    mod timeout_behavior;
     mod tool_call_content;
 }
