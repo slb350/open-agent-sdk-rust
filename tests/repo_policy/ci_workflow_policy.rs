@@ -4,7 +4,7 @@ const CI: &str = include_str!("../../.github/workflows/ci.yml");
 const AUDIT: &str = include_str!("../../.github/workflows/scheduled-audit.yml");
 const DEPENDABOT: &str = include_str!("../../.github/dependabot.yml");
 const MUTATION_INSTALL_ACTION: &str =
-    "taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c";
+    "taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a";
 const UPLOAD_ARTIFACT_ACTION: &str =
     "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9";
 /// About three times the slowest measured full sweep; see the mutation job in ci.yml.
@@ -224,7 +224,7 @@ fn mutation_sweep_uses_complete_event_scope_and_an_explicit_backstop() {
         .unwrap();
     assert_eq!(installer["uses"], MUTATION_INSTALL_ACTION);
     // The exact installer pin/comment is a documented project requirement.
-    let expected_installer_line = format!("- uses: {MUTATION_INSTALL_ACTION} # v2.90.8");
+    let expected_installer_line = format!("- uses: {MUTATION_INSTALL_ACTION} # v2.90.12");
     assert!(
         CI.lines()
             .any(|line| line.trim() == expected_installer_line.as_str())

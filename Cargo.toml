@@ -6,7 +6,6 @@ rust-version = "1.85"
 authors = ["Stephen Brandon"]
 description = "Production-ready Rust SDK for building AI agents over two wire protocols: OpenAI chat completions (LMStudio, Ollama, llama.cpp, vLLM, OpenRouter) and Anthropic messages. Features streaming, tools, hooks, retry logic, and comprehensive examples."
 documentation = "https://docs.rs/open-agent-sdk"
-homepage = "https://github.com/slb350/open-agent-sdk-rust"
 repository = "https://github.com/slb350/open-agent-sdk-rust"
 readme = "README.md"
 license = "MIT"
