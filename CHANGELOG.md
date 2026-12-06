@@ -29,6 +29,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Maintenance
 
+- Updated the immutable GitHub Actions pins for `taiki-e/install-action` v2.90.12 and
+  `softprops/action-gh-release` v3.0.5, keeping the installer policy test and guidance aligned.
+- Replaced the yanked `pin-project-lite` 0.2.18 lock entry with 0.2.19 and removed the redundant
+  manifest homepage field flagged by current Cargo. No dependency requirement or public API changed.
+
 - Refreshed the nine Rust-1.85-compatible lockfile entries `cargo update` can move: `cc` 1.12.0,
   `clap` 4.6.10, `clap_builder` 4.6.10, `find-msvc-tools` 0.1.16, `h2` 0.4.21, `hyper` 1.13.0,
   `ipnet` 2.12.3, `zerocopy` 0.8.66, and `zerocopy-derive` 0.8.66. No package enters or leaves the
