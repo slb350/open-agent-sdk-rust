@@ -70,6 +70,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--precise`. The updated lockfile passes
   `cargo +1.85 check --all-features --all-targets --workspace --locked`. No public API changed.
 
+- Refreshed the seven Rust-1.85-compatible lockfile entries `cargo update` can move: `anstyle`
+  1.0.15, `cc` 1.13.0 with `find-msvc-tools` 0.1.17, `http` 1.6.0, `memchr` 2.8.4, `rustls`
+  0.23.48, and `sync_wrapper` 1.0.3. No package enters or leaves the lock, which stays at 197
+  entries. Upstream notes for each change:
+
+  - `cc` 1.13.0 with `find-msvc-tools` 0.1.17 are build-dependencies of `openssl-sys` on reqwest's
+    native-TLS path. 1.13.0 adds `Build::build_for_host` and reproducible CodeView for non-cl
+    clang behind `CC_REPRODUCIBLE_CODEVIEW`, inherits `RUSTFLAGS` only when compiling for Cargo's
+    target, stops writing timestamps into MSVC objects from clang, gives `Build::env`'s last value
+    for a variable to what cc reads, treats an empty `CROSS_COMPILE` as no prefix, and fixes the
+    CUDA compiler-family detection; 1.13.0 also bans `unwrap`/`expect` in library code, which the
+    paired `find-msvc-tools` 0.1.17 carries alone
+    (<https://github.com/rust-lang/cc-rs/releases/tag/cc-v1.13.0>)
+  - `http` 1.6.0, reached through `reqwest` (`hyper`, `h2`, `tower`), adds `HeaderMap::retain()`,
+    rejects non-ASCII characters in `HeaderValue` string conversions, validates long header names,
+    rejects double quotes in lowercased header names, fixes an `insert_mult()` panic with three or
+    more values, recognizes `http`/`https` schemes regardless of case, and shrinks and speeds up
+    `HeaderMap` and URI parsing
+    (<https://github.com/hyperium/http/releases/tag/v1.6.0>). Its notes label none of this a
+    security release.
+  - `memchr` 2.8.4, reached through `futures-util` and `hyper-util` on reqwest's path, has no
+    changelog file; the `2.8.3...2.8.4` compare
+    (<https://github.com/BurntSushi/memchr/compare/2.8.3...2.8.4>) shows AVX-512 preparation in
+    the SIMD abstraction layer, a fix gating `x86_64-unknown-none` on the `sse2` target feature,
+    and benchmark-only changes.
+  - `rustls` 0.23.48 is a lockfile-only entry: `cargo tree -i rustls --target all` prints nothing
+    because this crate builds reqwest's native TLS and compiles no `rustls`. Upstream, 0.23.47
+    fixes an early-data encryption-level case of the already-patched
+    [GHSA-2mjx-qc3c-rqvc](https://github.com/advisories/GHSA-2mjx-qc3c-rqvc) (affected range
+    0.23.13–0.23.44, patched in 0.23.45 — this lock was never inside it) and rejects QUIC
+    `NewSessionTicket`s with `max_early_data_size` 0; 0.23.48 prefers P-384 over X25519 and P-256
+    and post-quantum `X25519MLKEM768` unconditionally, and deprecates the ring default provider
+    (<https://github.com/rustls/rustls/releases/tag/v%2F0.23.47>,
+    <https://github.com/rustls/rustls/releases/tag/v%2F0.23.48>). Neither release adds a
+direct-requirement case the way a compiled advisory would.
+  - `sync_wrapper` 1.0.3, reached directly through `reqwest` and through `tower`, has no release
+    pages or changelog; the `v1.0.1...master` compare
+    (<https://github.com/Actyx/sync_wrapper/compare/v1.0.1...master>) shows `#[must_use]` on
+    `SyncFuture` and `SyncStream`, `Debug` implementations for both, and an edition-2021 switch,
+    with the 1.0.3 tag a version bump over 1.0.2.
+  - `anstyle` 1.0.15 is dev-only, reached through `criterion` (`clap` → `clap_builder`), and its
+    changelog section for 1.0.15 is empty
+    (<https://github.com/rust-cli/anstyle/blob/v1.0.15/crates/anstyle/CHANGELOG.md>), so upstream
+    states nothing about the difference.
+
+  `cargo audit` and `osv-scanner` report no vulnerability, warning or OSV finding before or after
+  the update, so no `Cargo.toml` requirement changed and nothing is ignored or allowlisted. Every
+  MSRV hold AGENTS.md records — `criterion` 0.7.0, `idna_adapter` 1.2.1, `encoding_rs` 0.8.35 with
+  the `icu_*` 2.1.x chain, and `reqwest` 0.12.28 — remains in place and none was forced with
+  `--precise`. The updated lockfile passes
+  `cargo +1.85 check --all-features --all-targets --workspace --locked`. No public API changed.
+
 ## [0.11.12] - 2026-11-23
 
 This patch release optimizes streaming, image handling, request assembly, and tool-loop history
