@@ -112,7 +112,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     and post-quantum `X25519MLKEM768` unconditionally, and deprecates the ring default provider
     (<https://github.com/rustls/rustls/releases/tag/v%2F0.23.47>,
     <https://github.com/rustls/rustls/releases/tag/v%2F0.23.48>). Neither release adds a
-direct-requirement case the way a compiled advisory would.
+    direct-requirement case the way a compiled advisory would.
   - `sync_wrapper` 1.0.3, reached directly through `reqwest` and through `tower`, has no release
     pages or changelog; the `v1.0.1...master` compare
     (<https://github.com/Actyx/sync_wrapper/compare/v1.0.1...master>) shows `#[must_use]` on
