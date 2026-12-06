@@ -51,7 +51,11 @@ pub enum Error {
     #[error("Invalid input: {0}")]
     InvalidInput(String),
 
-    /// An explicit SDK timeout error.
+    /// An explicit timeout error, retryable like a transport failure.
+    ///
+    /// The SDK does not return it when [`AgentOptions::timeout`](crate::AgentOptions::timeout)
+    /// expires. An expired deadline, before the headers or mid-stream, surfaces as
+    /// [`Error::Http`] whose source reports `is_timeout()`.
     #[error("Request timeout")]
     Timeout,
 

@@ -70,10 +70,10 @@ open-agent-sdk-rust/
 ├── benches/
 │   └── performance.rs               # Criterion benchmarks
 ├── tests/                         # Consolidated loopback protocol, lifecycle, validation, and policy tests
-│   ├── integration.rs               # Consolidated SDK integration binary (20 modules under tests/integration/)
+│   ├── integration.rs               # Consolidated SDK integration binary (21 modules under tests/integration/)
 │   ├── integration/                 # anthropic_protocol, auto_execution, context_estimation, custom_headers,
 │   │                                # endpoint_tolerance, hooks_history_snapshot, hooks_integration, redirect_policy,
-│   │                                # regression_* (10 modules), send_message, tool_call_content
+│   │                                # regression_* (10 modules), send_message, timeout_behavior, tool_call_content
 │   ├── config_env_test.rs           # Process-isolated environment-dependent provider helper tests
 │   ├── debug_logging_test.rs        # Process-isolated global logger truncation and UTF-8 safety tests
 │   ├── repo_policy.rs               # Consolidated repo-only policy binary (excluded from crate archives & mutants)
