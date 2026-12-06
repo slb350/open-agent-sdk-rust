@@ -26,7 +26,7 @@ A lightweight Rust SDK (v0.11.12 published — see CHANGELOG.md) for building AI
 open-agent-sdk-rust/
 ├── src/
 │   ├── client.rs      # Public client module docs/imports and fragment orchestration
-│   ├── client/        # Query, send, send_message, setup, request assembly, streaming, receive, history, state, and tests
+│   ├── client/        # Query, send, send_message, setup, request.rs (request assembly shared by query and Client), streaming, receive, history, state, and tests
 │   ├── config.rs      # Provider enum, get_base_url(), get_model() helpers
 │   ├── context.rs     # estimate_tokens(), is_approaching_limit(), truncate_messages()
 │   ├── error.rs       # Error type and Result alias

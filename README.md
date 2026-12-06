@@ -1390,7 +1390,7 @@ let truncated = truncate_messages(client.history(), 10, true);
 open-agent-sdk-rust/
 ├── src/
 │   ├── client.rs          # Public client module docs/imports and fragment orchestration
-│   ├── client/            # Query, send, send_message, setup, request assembly, streaming, receive, history, state, and tests
+│   ├── client/            # Query, send, send_message, setup, request.rs (request assembly shared by query and Client), streaming, receive, history, state, and tests
 │   ├── config.rs          # Provider helpers (Provider, get_base_url, get_model)
 │   ├── context.rs         # Token estimation and truncation
 │   ├── error.rs           # Error types
