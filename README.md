@@ -620,7 +620,7 @@ if tokens > 28000 {
 ```rust
 // Process each task independently - no history accumulation
 for task in tasks {
-    let mut client = Client::new(options.clone());
+    let mut client = Client::new(options.clone())?;
     client.send(&task).await?;
     // Client dropped, fresh context for next task
 }
@@ -1240,14 +1240,14 @@ use open_agent::{Error, Result};
 
 | Variant | Meaning |
 | --- | --- |
-| `Http(reqwest::Error)` | Transport failure — connection refused, DNS, TLS, network timeout |
+| `Http(reqwest::Error)` | Transport failure — connection refused, DNS, TLS — and an expired `timeout`, before the response headers or mid-stream (`is_timeout()` on the wrapped error is true) |
 | `Json(serde_json::Error)` | Serialization or deserialization failure |
 | `Config(String)` | Invalid configuration caught by `AgentOptions::build()` |
 | `Api { status: Option<u16>, message: String }` | Error response from the model server, including one it reports inside a stream |
 | `Stream(String)` | SSE parsing or stream processing failure |
 | `Tool(String)` | Tool execution or registration failure |
 | `InvalidInput(String)` | User-provided input failed validation |
-| `Timeout` | Request exceeded the configured timeout |
+| `Timeout` | An explicit timeout error for callers to construct; the SDK itself reports an expired `timeout` as `Http` |
 | `Other(String)` | Anything else |
 
 `Api` carries the HTTP status as structured data so retry logic never has to parse the
@@ -1426,7 +1426,7 @@ open-agent-sdk-rust/
 ├── benches/
 │   └── performance.rs               # Criterion benchmarks (token estimation, history ops)
 ├── tests/                         # Consolidated loopback protocol, lifecycle, validation, and policy tests
-│   ├── integration.rs               # Consolidated SDK integration test binary (20 modules in tests/integration/)
+│   ├── integration.rs               # Consolidated SDK integration test binary (21 modules in tests/integration/)
 │   ├── config_env_test.rs           # Process-isolated environment-dependent provider helper tests
 │   ├── debug_logging_test.rs        # Process-isolated global logger truncation & UTF-8 safety tests
 │   ├── repo_policy.rs               # Repository-only CI, packaging, line-limit, and mutation-script tests (tests/repo_policy/)

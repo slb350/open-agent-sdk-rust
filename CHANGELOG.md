@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation
 
+- Corrected the README's error table: the SDK never returns `Error::Timeout`; an expired `timeout`
+  surfaces as `Error::Http` (`is_timeout()` is true), and `Error::Timeout` is documented as an
+  explicit error for callers to construct. The README's stateless-agent snippet now unwraps
+  `Client::new` with `?`, which returns a `Result`.
 - Corrected the README's lifecycle-hook section: `query()` never runs hooks, pre- and post-tool
   hooks run only during automatic tool execution (not "in both modes"), and a `PostToolUse`
   `modify_input` decision replaces the tool result rather than being merely observational. The
@@ -16,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Tests
 
+- Added integration tests pinning how an expired `timeout` reaches the caller: a server silent
+  before its headers fails `query()`, and one that stalls mid-answer ends the stream after its
+  delivered text, both with a retryable `Error::Http` whose source reports `is_timeout()`; a
+  `Client` then discards the partial turn and keeps only the caller's prompt in history.
 - Added an integration test pinning that `query()` invokes no hooks and executes no tools, even
   with `auto_execute_tools(true)` and a streamed tool call, and sends the prompt unmodified.
 
