@@ -15,6 +15,81 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now returns it on the first attempt instead of sleeping through the whole backoff budget.
   Transport, timeout, decode and stream errors remain retryable.
 
+### Maintenance
+
+- Refreshed the nineteen Rust-1.85-compatible lockfile entries `cargo update` can move:
+  `cc` 1.14.0, `cpufeatures` 0.3.2, `find-msvc-tools` 0.1.18, `getrandom` 0.4.4, `hyper` 1.13.1,
+  `hyper-util` 0.1.22, `indexmap` 2.15.0, `mio` 1.2.6, `openssl-macros` 0.1.2, `r-efi` 7.2.0,
+  `rustls` 0.23.49, `schannel` 0.1.31, `socket2` 0.6.7, `system-configuration` 0.8.0, `tokio`
+  1.54.2, `tracing-core` 0.1.37, and the `windows-rs` train moving `windows-registry`,
+  `windows-result`, and `windows-strings` to 0.101.0. `windows-link` 0.101.0 joins the lock and
+  the duplicate `core-foundation` 0.9.4 leaves it; the lock stays at 197 entries. No dependency
+  requirement and no public API changed. Upstream notes for each change:
+
+  - `hyper` 1.13.1, reached through `reqwest`, preserves the write order for 100 Continue when a
+    previous body is buffered (#4300), always cancels `OnUpgrade` when the response rejects
+    (#4292), and propagates an early EOF `NO_ERROR` on HTTP/2 body reads (#4296)
+    (<https://github.com/hyperium/hyper/releases/tag/v1.13.1>); its notes label none of this a
+    security release.
+  - `hyper-util` 0.1.22 (`reqwest`) adds `SO_LINGER` configuration, Wasm and Fuchsia support for
+    `client-legacy`, and two Tokio executors; fixes `server::conn::auto` HTTP-version detection,
+    the wininet proxy format, SOCKS defaulting port 80 for `http://`, a canceled pool call
+    canceling a new connect, and remote-address filtering when Happy Eyeballs is disabled. It
+    replaces its internal `SyncWrapper` with the `sync_wrapper` crate, which the lock already
+    carried at 1.0.3, and moves the macOS system-proxy dependency to `system-configuration` 0.8
+    (<https://github.com/hyperium/hyper-util/releases/tag/v0.1.22>).
+  - `system-configuration` 0.8.0 (`hyper-util`, macOS) is the commit "update core-foundation to
+    v0.10" and its release tag; that is what drops the duplicate `core-foundation` 0.9.4 from the
+    lock, whose 0.10.1 entry remains (<https://github.com/mullvad/system-configuration-rs/compare/v0.7.0...v0.8.0>).
+  - The `windows-rs` 0.101 train (`windows-registry`, `windows-result`, `windows-strings`, and
+    the new `windows-link` 0.101.0, reached through `hyper-util`'s Windows proxy paths) puts all
+    its crates on one version; `windows-result` adds a const `HRESULT::from_components` and gives
+    `Error` the standard error trait without `std`, `windows-strings` adds a null-terminated
+    `HSTRING::as_ptr` and fixes string allocation and pointer handling, and the umbrella crates
+    require Rust 1.85, which this crate's MSRV gate confirms
+    (<https://github.com/microsoft/windows-rs/releases/tag/101>).
+  - `tokio` 1.54.2 aborts if dropping a caught panic payload panics and keeps its runtime state
+    consistent when join, `LocalSet`, or park wakers panic (#8867-#8870, #8880)
+    (<https://github.com/tokio-rs/tokio/releases/tag/tokio-1.54.2>); `mio` 1.2.6 clamps the
+    path length in `UnixListener::accept` and fixes the socklen for abstract Unix socket names
+    starting with a NUL byte (<https://github.com/tokio-rs/mio/compare/v1.2.5...v1.2.6>); and
+    `socket2` 0.6.7 adds `AF_IUCV`, min-TTL/hop-count setters, `exclusive_address`, QNX and NuttX
+    support, and clamps the unix pathname length when the kernel excludes the null byte
+    (<https://github.com/rust-lang/socket2/compare/v0.6.5...v0.6.7>).
+  - `getrandom` 0.4.4 (`rand` jitter and `tempfile` ← `native-tls`) adds NuttX and QNX support,
+    uses `libc::getrandom` on Redox and `CCRandomGenerateBytes` on macOS, bumps `r-efi` to v7,
+    and fixes a backend-override compilation error and the esp-idf FFI signature
+    (<https://github.com/rust-random/getrandom/compare/v0.4.3...v0.4.4>); `r-efi` 7.2.0 adds the
+    `EFI_DRIVER_SUPPORTED_EFI_VERSION_PROTOCOL` and component-name protocol constants
+    (<https://github.com/r-efi/r-efi/releases/tag/v7.2.0>).
+  - `cpufeatures` 0.3.2 (`rand` → `chacha20`) expands AArch64 and x86 feature detection and
+    fixes AVX-512F detection, grouped AArch64 capability checks, CPUID leaf/subleaf bounds and
+    Intel flag rejection, and requires an `unsafe` context for x86 register queries from
+    caller-supplied CPUID data
+    (<https://github.com/RustCrypto/utils/blob/cpufeatures-v0.3.2/cpufeatures/CHANGELOG.md>).
+  - `tracing-core` 0.1.37 (`tracing` ← `reqwest`) uses const initializers instead of `once_cell`,
+    raises its MSRV to 1.71, and stops reporting out-of-range fields as contained
+    (<https://github.com/tokio-rs/tracing/releases/tag/tracing-core-0.1.37>).
+  - `indexmap` 2.15.0 (`h2` ← `reqwest`; also `serde_norway` in dev-dependencies) adds
+    `select_nth_unstable`, avoids a double bounds check in `Index<usize>`, and makes the
+    index-shifting sweep branchless (<https://github.com/indexmap-rs/indexmap/compare/2.14.2...2.15.0>).
+  - `cc` 1.14.0 with `find-msvc-tools` 0.1.18 are build-dependencies of `openssl-sys` on
+    reqwest's native-TLS path; 1.14.0 uses command files for large MSVC archives, passes
+    external header include directories, sets the ELFv1/ELFv2 ABI for powerpc64 Linux, and
+    regenerates target info, while the paired `find-msvc-tools` release stops registry-key
+    iteration after a `RegEnumKeyExW` error
+    (<https://github.com/rust-lang/cc-rs/releases/tag/cc-v1.14.0>).
+  - `schannel` 0.1.31 (`native-tls` on Windows) regenerates its bindings with windows-bindgen
+    and removes a deprecated std usage
+    (<https://github.com/steffengy/schannel-rs/compare/v0.1.30...v0.1.31>); `openssl-macros`
+    0.1.2 (`openssl`, native TLS) has a release whose notes are empty and no changelog file in
+    the repository, so upstream states nothing about the difference.
+  - `rustls` 0.23.49 is a lockfile-only entry here: `cargo tree -i rustls --target all` prints
+    nothing because this crate builds reqwest's native TLS. Its release adjusts TLS 1.3 key-share
+    selection on client and server, deprecates the implicit-provider builders, and backs out an
+    RFC 9846 misreading that rejected a post-HelloRetryRequest `ClientHello`
+    (<https://github.com/rustls/rustls/releases/tag/v%2F0.23.49>).
+
 ## [0.11.13] - 2026-12-13
 
 ### Security
