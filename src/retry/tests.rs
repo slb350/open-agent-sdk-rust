@@ -177,6 +177,36 @@ async fn http_transport_errors_are_retryable() {
     assert!(is_retryable_error(&Error::Http(transport_error)));
 }
 
+#[tokio::test]
+async fn http_errors_from_a_request_that_was_never_sent_are_not_retryable() {
+    // A `base_url` such as `http://bad host/v1` passes the builder's scheme check but cannot be
+    // turned into a request. The failure is in the caller's configuration, so every further
+    // attempt would fail the same way after a backoff sleep.
+    let unsendable = reqwest::Client::new()
+        .post("http://bad host/v1/chat/completions")
+        .send()
+        .await
+        .expect_err("a malformed URL cannot be sent");
+    assert!(unsendable.is_builder(), "{unsendable:?}");
+    let error = Error::Http(unsendable);
+    assert!(!is_retryable_error(&error));
+
+    let attempts = std::sync::atomic::AtomicU32::new(0);
+    let result = retry_with_backoff_conditional(RetryConfig::default(), || async {
+        attempts.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Err::<(), Error>(Error::Http(
+            reqwest::Client::new()
+                .post("http://bad host/")
+                .send()
+                .await
+                .expect_err("a malformed URL cannot be sent"),
+        ))
+    })
+    .await;
+    assert!(result.is_err());
+    assert_eq!(attempts.load(std::sync::atomic::Ordering::SeqCst), 1);
+}
+
 /// Which retry driver a timing test exercises.
 #[derive(Clone, Copy)]
 enum Driver {
