@@ -18,7 +18,7 @@ This AGENTS.md is the tracked, authoritative instruction file for agents working
 
 ## Project Description
 
-A lightweight Rust SDK (v0.11.12 published — see CHANGELOG.md) for building AI agents with local or cloud LLMs. Speaks two wire protocols: OpenAI chat completions and Anthropic messages, selected per endpoint with `ApiProtocol`. Rust port of the Python open-agent-sdk. Published to crates.io as `open-agent-sdk`.
+A lightweight Rust SDK (v0.11.13 published — see CHANGELOG.md) for building AI agents with local or cloud LLMs. Speaks two wire protocols: OpenAI chat completions and Anthropic messages, selected per endpoint with `ApiProtocol`. Rust port of the Python open-agent-sdk. Published to crates.io as `open-agent-sdk`.
 
 ## Repository Structure
 
@@ -477,7 +477,7 @@ cargo test --test repo_policy mutation_ci_scope
 - For compatible lockfile refreshes, verify the complete updated lockfile with `cargo +1.85 check --all-features --all-targets --workspace --locked`. If a refresh moves `yoke-derive` to a release that fails that check, pin it back to the newest release that passes with `cargo update -p yoke-derive --precise <version>`.
 - Base64 safety: use base64 0.23 without its default `simd-unsafe` feature unless a measured need justifies enabling it
 - GitHub Actions: pin every third-party action to an immutable full commit SHA with a version comment; Dependabot maintains the pins
-- Mutation installer: `taiki-e/install-action` is pinned at v2.90.12. The workflow-policy test asserts the exact SHA and version comment, so update the workflow, test, and this note together.
+- Mutation installer: `taiki-e/install-action` is pinned at v2.90.17. The workflow-policy test asserts the exact SHA and version comment, so update the workflow, test, and this note together.
 - Actionlint reads `.github/actionlint.yaml` for the mutation runner's custom `homelab-1` and `open-agent-sdk-rust-mutants` labels. Keep those labels aligned with the CI workflow and the registered runner.
 - Workflow permissions: default to `contents: read` and grant additional permissions only to the job that requires them
 - GitHub is the canonical CI and release host. Linux and macOS jobs both run on GitHub Actions runners; no external runner host is involved. Do not add CI configuration that routes test or coverage jobs to non-GitHub runners.
@@ -535,7 +535,7 @@ Recover a partial publication by re-running the workflow on the same tag. If cra
 has the version, the workflow compares every packaged file with the tag's package before skipping
 the upload and creating the GitHub release. A difference fails the run.
 
-## Security Advisories (resolved in v0.6.5, current v0.11.12)
+## Security Advisories (resolved in v0.6.5, current v0.11.13)
 
 RUSTSEC-2024-0449 resolved (v0.6.5):
 
@@ -561,6 +561,8 @@ url raised to 2.5.9 with a `Cargo.toml` floor (released in v0.11.11):
 - Lockfile and direct requirement updated to resolve RUSTSEC-2026-0592 / GHSA-hrj5-67jp-wqp9 (2026-11-20): `Url::origin()` (and `url::quirks::origin()`) recursed on each `blob:` prefix of a nested `blob:` URL, so a 50,020-byte URL overflowed the stack of a spawned thread and aborted the process, uncatchable by `catch_unwind()`. 2.5.9 follows the URL Standard and never recurses (servo/rust-url#1186). Unlike the `rustls-webpki` case above, `url` is compiled in every build here: `reqwest` requires `url = "2.4"`, which admits the vulnerable range, so `Cargo.toml` now carries `url = "2.5.9"` — a security floor on a dependency the SDK never calls, not an unused dependency to be removed by a cleanup. The lockfile alone would protect only this checkout.
 
 ## Current Version
+
+**v0.11.13**. Requires `serde_json >= 1.0.157` for downstream builds to resolve RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659. Preserve this security floor; a lockfile pin alone does not protect downstream consumers. Compatible lockfile updates use non-yanked serde 1.0.230 and rand 0.10.5. No public API changed. See CHANGELOG.md [0.11.13].
 
 **v0.11.12**. Optimizes runtime streaming, Anthropic image translation, single-pass base64 validation, wire-string matching, request assembly, and parallel tool-loop history snapshots; consolidates integration and repo-policy test binaries, scopes mutation builds with `.cargo/mutants.toml` and `[profile.mutants]`, replaces `wiremock` with a pure-Tokio loopback mock server, and removes unused dev-dependencies. No public API changed. See CHANGELOG.md [0.11.12].
 
