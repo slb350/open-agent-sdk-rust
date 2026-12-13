@@ -178,12 +178,17 @@ const RETRYABLE_STATUS_CODES: &[u16] = &[408, 429, 500, 502, 503, 504, 529];
 
 /// Classifies HTTP transport, explicit timeout, and stream errors as retryable.
 ///
+/// An [`Error::Http`] whose request could not be built (`reqwest::Error::is_builder`, for
+/// example a `base_url` that is not a valid URL) is permanent and not retried.
+///
 /// API errors require status 408, 429, 500, 502, 503, 504, or 529. Other statuses,
 /// API errors without a status, and other error variants are not retried.
 pub fn is_retryable_error(error: &Error) -> bool {
     match error {
-        // Transport failures, timeouts, and interrupted streams are all transient by nature.
-        Error::Http(_) | Error::Timeout | Error::Stream(_) => true,
+        // A request that could not be built fails identically on every attempt.
+        Error::Http(source) => !source.is_builder(),
+        // Timeouts and interrupted streams are transient by nature.
+        Error::Timeout | Error::Stream(_) => true,
         // Everything else is retryable only if it carries a transient HTTP status.
         // `status_code()` is `None` for every non-API variant, so configuration errors,
         // invalid input, tool failures, and serialization failures all fall through to false.

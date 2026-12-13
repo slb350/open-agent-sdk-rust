@@ -1315,7 +1315,9 @@ let result = retry_with_backoff_conditional(config, || async {
 let retryable = is_retryable_error(&some_error);
 ```
 
-`is_retryable_error` treats network errors, timeouts, and stream errors as transient. API
+`is_retryable_error` treats network errors, timeouts, and stream errors as transient; an HTTP
+error for a request that could not be built (such as a `base_url` that is not a valid URL) is
+permanent. API
 errors are classified on `Error::status_code()`, which reads the status `Error::Api` carries as
 structured data; the retryable set is **408, 429, 500, 502, 503, 504, 529**. Everything else —
 including API errors raised without a status — is non-retryable, so a `400 Bad Request` fails
