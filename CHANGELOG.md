@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `is_retryable_error` no longer retries an `Error::Http` whose request could not be built
+  (`reqwest::Error::is_builder()`), such as a `base_url` of `http://bad host/v1`, which passes the
+  builder's scheme check but fails identically on every attempt. `retry_with_backoff_conditional`
+  now returns it on the first attempt instead of sleeping through the whole backoff budget.
+  Transport, timeout, decode and stream errors remain retryable.
+
 ### Maintenance
 
 - Refreshed the nineteen Rust-1.85-compatible lockfile entries `cargo update` can move:
