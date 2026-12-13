@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.13] - 2026-12-13
+
+### Security
+
+- Require `serde_json` 1.0.157 or newer for downstream builds, resolving
+  RUSTSEC-2026-0649 (RawValue validation), RUSTSEC-2026-0650 (stack overflow),
+  and RUSTSEC-2026-0659 (invalid UTF-8 in map-key errors). The lockfile also
+  updates serde to non-yanked 1.0.230 and rand to 0.10.5. No public API changed.
+
 ### Documentation
 
 - Corrected the README's error table: the SDK never returns `Error::Timeout`; an expired `timeout`
