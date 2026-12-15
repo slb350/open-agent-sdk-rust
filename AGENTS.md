@@ -18,7 +18,7 @@ This AGENTS.md is the tracked, authoritative instruction file for agents working
 
 ## Project Description
 
-A lightweight Rust SDK (v0.11.13 published — see CHANGELOG.md) for building AI agents with local or cloud LLMs. Speaks two wire protocols: OpenAI chat completions and Anthropic messages, selected per endpoint with `ApiProtocol`. Rust port of the Python open-agent-sdk. Published to crates.io as `open-agent-sdk`.
+A lightweight Rust SDK (v0.11.14 published — see CHANGELOG.md) for building AI agents with local or cloud LLMs. Speaks two wire protocols: OpenAI chat completions and Anthropic messages, selected per endpoint with `ApiProtocol`. Rust port of the Python open-agent-sdk. Published to crates.io as `open-agent-sdk`.
 
 ## Repository Structure
 
@@ -535,7 +535,7 @@ Recover a partial publication by re-running the workflow on the same tag. If cra
 has the version, the workflow compares every packaged file with the tag's package before skipping
 the upload and creating the GitHub release. A difference fails the run.
 
-## Security Advisories (resolved in v0.6.5, current v0.11.13)
+## Security Advisories (resolved in v0.6.5, current v0.11.14)
 
 RUSTSEC-2024-0449 resolved (v0.6.5):
 
@@ -561,6 +561,8 @@ url raised to 2.5.9 with a `Cargo.toml` floor (released in v0.11.11):
 - Lockfile and direct requirement updated to resolve RUSTSEC-2026-0592 / GHSA-hrj5-67jp-wqp9 (2026-11-20): `Url::origin()` (and `url::quirks::origin()`) recursed on each `blob:` prefix of a nested `blob:` URL, so a 50,020-byte URL overflowed the stack of a spawned thread and aborted the process, uncatchable by `catch_unwind()`. 2.5.9 follows the URL Standard and never recurses (servo/rust-url#1186). Unlike the `rustls-webpki` case above, `url` is compiled in every build here: `reqwest` requires `url = "2.4"`, which admits the vulnerable range, so `Cargo.toml` now carries `url = "2.5.9"` — a security floor on a dependency the SDK never calls, not an unused dependency to be removed by a cleanup. The lockfile alone would protect only this checkout.
 
 ## Current Version
+
+**v0.11.14**. `is_retryable_error` no longer retries an `Error::Http` whose request could not be built (`reqwest::Error::is_builder()`), so a permanently broken `base_url` fails on the first attempt instead of sleeping through the backoff budget. The lockfile refreshes nineteen Rust-1.85-compatible entries. No public API changed. See CHANGELOG.md [0.11.14].
 
 **v0.11.13**. Requires `serde_json >= 1.0.157` for downstream builds to resolve RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659. Preserve this security floor; a lockfile pin alone does not protect downstream consumers. Compatible lockfile updates use non-yanked serde 1.0.230 and rand 0.10.5. No public API changed. See CHANGELOG.md [0.11.13].
 
