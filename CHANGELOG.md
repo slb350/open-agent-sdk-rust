@@ -20,6 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reason could not replace. Such a stream now assembles the call and reports its real reason, or
   `FinishReason::Unspecified` when none ever arrives. `FinishReason::from_wire` is unchanged.
 
+### Maintenance
+
+- Refresh immutable action pins to `taiki-e/install-action` v2.91.3 and
+  `softprops/action-gh-release` v3.0.6; align the mutation installer policy
+  assertion and guidance with the new pin. The cargo-mutants version stays 27.1.0.
+
 ## [0.11.14] - 2026-12-16
 
 This patch release stops `retry_with_backoff` from burning the whole backoff budget on a request
