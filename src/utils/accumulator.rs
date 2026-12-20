@@ -62,6 +62,10 @@ use crate::types::{FinishReason, OpenAIChunk, StreamEvent};
 ///   the event; only `finalize` does. This holds the ordering guarantee even for servers that
 ///   keep sending after their own `finish_reason`.
 ///
+/// - **An empty `finish_reason` is absent**: some gateways send `""` where OpenAI sends `null`
+///   on every chunk before the last. It is ignored, so it neither flushes a tool call whose
+///   arguments are still arriving nor becomes the reported reason.
+///
 /// - **Reasoning never becomes content**: reasoning deltas are read through
 ///   [`OpenAIDelta::reasoning_delta`](crate::types::OpenAIDelta::reasoning_delta) and handed
 ///   to the reasoning channel. They cannot reach the content channel by any path.
@@ -175,7 +179,9 @@ impl StreamAccumulator {
             // finish_reason indicates that generation is complete. The reason is recorded for
             // `finalize` to replay; only the assembled tool calls are emitted here. The first
             // reason wins, so a second choice reporting a different one cannot overwrite it.
-            if let Some(raw) = choice.finish_reason {
+            // An empty string is what some gateways send in place of `null` on every chunk
+            // before the last; it reports nothing, so it must not end the response early.
+            if let Some(raw) = choice.finish_reason.filter(|raw| !raw.is_empty()) {
                 self.buffers.record_finish(FinishReason::from_wire(&raw));
                 events.extend(self.buffers.flush()?);
             }

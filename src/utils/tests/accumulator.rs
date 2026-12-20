@@ -143,6 +143,61 @@ fn the_first_finish_reason_wins_over_a_later_one() {
 }
 
 #[test]
+fn an_empty_finish_reason_reports_nothing() {
+    // Some gateways send `""` where OpenAI sends `null`. It must not be recorded as the reason,
+    // and it must not drain a tool call whose arguments are still arriving.
+    let mut accumulator = StreamAccumulator::new();
+    let events = accumulator
+        .process_chunk(chunk(tool_call_delta(0, "call_1", "search", "{\"q\":"), Some("")))
+        .expect("an empty reason is not a finish");
+    assert!(events.is_empty(), "nothing is drained yet: {events:?}");
+
+    let events = accumulator
+        .process_chunk(chunk(
+            OpenAIDelta {
+                tool_calls: Some(vec![OpenAIToolCallDelta {
+                    index: 0,
+                    id: None,
+                    call_type: None,
+                    function: Some(OpenAIFunctionDelta {
+                        name: None,
+                        arguments: Some("1}".to_string()),
+                    }),
+                }]),
+                ..delta()
+            },
+            Some("tool_calls"),
+        ))
+        .expect("the call completes");
+    assert_eq!(events.len(), 1, "{events:?}");
+
+    assert_eq!(
+        accumulator
+            .finalize()
+            .expect("finalize")
+            .last()
+            .and_then(StreamEvent::finish_reason),
+        Some(&FinishReason::ToolCalls)
+    );
+}
+
+#[test]
+fn an_empty_finish_reason_alone_finishes_as_unspecified() {
+    let mut accumulator = StreamAccumulator::new();
+    accumulator
+        .process_chunk(chunk(text_delta("x"), Some("")))
+        .expect("chunk processes");
+    assert_eq!(
+        accumulator
+            .finalize()
+            .expect("finalize")
+            .last()
+            .and_then(StreamEvent::finish_reason),
+        Some(&FinishReason::Unspecified)
+    );
+}
+
+#[test]
 fn finalize_after_a_finish_reason_does_not_repeat_content() {
     let mut accumulator = StreamAccumulator::new();
     let flushed = accumulator
