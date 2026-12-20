@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- An OpenAI-protocol chunk whose `finish_reason` is the empty string is now treated as carrying
+  no finish reason. Some gateways send `""` in place of `null` on every chunk before the last
+  (reported for WorkBuddy's MiniMax route in
+  [omc-community/omc-workbuddy-oauth#4](https://github.com/omc-community/omc-workbuddy-oauth/pull/4)
+  and for a GitHub Copilot Gemini upstream in
+  [nocoo/raven#590](https://github.com/nocoo/raven/pull/590)). The SDK read `""` as a stop: it
+  drained the tool call still being assembled, failing the stream with a truncated-arguments
+  `Error::Stream`, and recorded `FinishReason::Other("")` as the stream's reason, which the real
+  reason could not replace. Such a stream now assembles the call and reports its real reason, or
+  `FinishReason::Unspecified` when none ever arrives. `FinishReason::from_wire` is unchanged.
+
 ### Maintenance
 
 - Refresh immutable action pins to `taiki-e/install-action` v2.91.3 and

@@ -157,3 +157,62 @@ async fn the_iteration_cap_reason_never_appears_on_a_stream() {
         FinishReason::ToolCalls
     );
 }
+
+/// One chunk streaming a fragment of the first tool call, with an arbitrary `finish_reason`.
+fn tool_fragment(id: Option<&str>, name: Option<&str>, arguments: &str, finish: &str) -> String {
+    let mut call = serde_json::json!({ "index": 0, "function": { "arguments": arguments } });
+    if let Some(id) = id {
+        call["id"] = id.into();
+    }
+    if let Some(name) = name {
+        call["function"]["name"] = name.into();
+    }
+    common::sse_frame(serde_json::json!({
+        "index": 0,
+        "delta": { "tool_calls": [call] },
+        "finish_reason": finish,
+    }))
+}
+
+#[tokio::test]
+async fn an_empty_finish_reason_on_intermediate_chunks_is_not_a_stop() {
+    // Some gateways stream `"finish_reason": ""` on every chunk before the last, in place of
+    // `null`. It reports nothing, so it must neither end the response nor become its reason.
+    let body = text_chunk("Hel", Some(""))
+        + &text_chunk("lo", Some(""))
+        + &text_chunk("", Some("stop"))
+        + DONE;
+    let events = collect_events(body, false).await;
+    assert_eq!(text_of_events(&events), "Hello");
+    assert_eq!(sole_finish_reason(&events), FinishReason::Stop);
+}
+
+#[tokio::test]
+async fn an_empty_finish_reason_does_not_cut_a_tool_call_short() {
+    // The arguments are not valid JSON until the third fragment lands. Treating the empty
+    // string as a finish reason would drain the call after the first and fail the stream.
+    let body = tool_fragment(Some("call_1"), Some("search"), "{\"q\":", "")
+        + &tool_fragment(None, None, "\"rust\"", "")
+        + &tool_fragment(None, None, "}", "tool_calls")
+        + DONE;
+    let events = collect_events(body, false).await;
+
+    let blocks = blocks_of(&events);
+    assert_eq!(blocks.len(), 1, "one assembled call: {blocks:?}");
+    match &blocks[0] {
+        ContentBlock::ToolUse(call) => {
+            assert_eq!(call.id(), "call_1");
+            assert_eq!(call.name(), "search");
+            assert_eq!(call.input(), &serde_json::json!({"q": "rust"}));
+        }
+        other => panic!("expected ToolUse, got {other:?}"),
+    }
+    assert_eq!(sole_finish_reason(&events), FinishReason::ToolCalls);
+}
+
+#[tokio::test]
+async fn a_stream_that_only_ever_sends_empty_finish_reasons_reports_unspecified() {
+    let events = collect_events(text_chunk("payload", Some("")) + DONE, false).await;
+    assert_eq!(text_of_events(&events), "payload");
+    assert_eq!(sole_finish_reason(&events), FinishReason::Unspecified);
+}
