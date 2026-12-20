@@ -25,6 +25,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Refresh immutable action pins to `taiki-e/install-action` v2.91.3 and
   `softprops/action-gh-release` v3.0.6; align the mutation installer policy
   assertion and guidance with the new pin. The cargo-mutants version stays 27.1.0.
+- Refreshed the eight Rust-1.85-compatible lockfile entries `cargo update` can move: `autocfg`
+  1.5.2, `cc` 1.15.0, `hyper-rustls` 0.27.11, `libc` 0.2.192, `openssl` 0.10.83, `openssl-sys`
+  0.9.119, `smallvec` 1.16.7, and `tracing` 0.1.45. The lock stays at 197 entries. No dependency
+  requirement and no public API changed. Upstream notes for each change:
+
+  - `cc` 1.15.0 (`openssl-sys` build dependency, native TLS path) explains missing target headers
+    when cross-compiling with clang (#2169) and fixes parallel-mode builds failing when a child
+    exit cannot be waited for (#2179)
+    (<https://github.com/rust-lang/cc-rs/releases/tag/cc-v1.15.0>); its notes label none of this a
+    security release.
+  - `openssl` 0.10.83 and `openssl-sys` 0.9.119 (`native-tls`, reqwest) zero buffers passed to PSK
+    and PEM password callbacks (#2720), use `as_mut_ptr()` for buffers OpenSSL writes through
+    (#2721), abort instead of panicking when an `*_up_ref` call fails (#2713), and lift the OAEP
+    label setters to real symbols on OpenSSL 3 (#2723)
+    (<https://github.com/rust-openssl/rust-openssl/releases/tag/openssl-v0.10.83>); the release
+    notes label none of this a security release.
+  - `smallvec` 1.16.7 (`hyper`, reqwest) fixes invalid-reference UB and an infinite loop in
+    `DrainFilter::next` (#970, #973) and stops trusting the bincode length prefix when decoding
+    `SmallVec` (#972, with a "Fix advisory" follow-up, #979). That follow-up matches no RustSec
+    advisory: the advisory-db `smallvec` directory holds only pre-2021 entries, and cargo-audit
+    and osv-scanner reported nothing at 1.16.6 or 1.16.7
+    (<https://github.com/smallvec/smallvec/compare/v1.16.6...v1.16.7>).
+  - `tracing` 0.1.45 (through `h2` and `hyper`, reqwest) adds
+    `Instrumented::span_and_inner_pin_mut` (#3475), trims generated code from the `Level` to
+    `log::Level` conversion (#3603), and bumps the crate MSRV to 1.71
+    (<https://github.com/tokio-rs/tracing/releases/tag/tracing-0.1.45>).
+  - `autocfg` 1.5.2 (build path via `num-traits` to `criterion`, dev-only) is a tests-and-CI-only
+    release: a `rustflags` test fix for the new build-dir layout and explicit testing on 1.100.0,
+    with no user-facing change (<https://github.com/cuviper/autocfg/compare/1.5.1...v1.5.2>).
+  - `libc` 0.2.192 adds platform bindings and corrects definitions, mostly for ESP-IDF, Hurd,
+    NuttX, Redox and Emscripten targets. On Linux-GNU it changes the deprecated
+    `CLONE_CLEAR_SIGHAND` and `CLONE_INTO_CGROUP` constants to `c_ulonglong` (#3585), which its
+    notes mark breaking; nothing this crate builds uses them, and every target still builds
+    (<https://github.com/rust-lang/libc/releases/tag/0.2.192>).
+  - `hyper-rustls` 0.27.11 is lock-only here — `cargo tree -i hyper-rustls --target all` prints
+    nothing because this crate builds reqwest's native TLS — and its movement from 0.27.10 is
+    dependabot dependency bumps, an update to rustls 0.23.49, and lint and homepage fixes
+    (<https://github.com/rustls/hyper-rustls/compare/v/0.27.10...v/0.27.11>).
 
 ## [0.11.14] - 2026-12-16
 
