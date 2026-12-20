@@ -37,12 +37,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `tracing` 0.1.45 (through `h2` and `hyper`, reqwest) adds
     `Instrumented::span_and_inner_pin_mut` (#3475), trims generated code from the `Level` to
     `log::Level` conversion (#3603), and bumps the crate MSRV to 1.71
-    (<https://github.com/tokio-rs/tracing/blob/main/tracing/CHANGELOG.md>; the repository carries
-    no 0.1.45 tag).
+    (<https://github.com/tokio-rs/tracing/releases/tag/tracing-0.1.45>).
   - `autocfg` 1.5.2 (build path via `num-traits` to `criterion`, dev-only) is a tests-and-CI-only
     release: a `rustflags` test fix for the new build-dir layout and explicit testing on 1.100.0,
     with no user-facing change (<https://github.com/cuviper/autocfg/compare/1.5.1...v1.5.2>).
-  - `libc` 0.2.192 carries no tag and no release, so no primary-source notes are available.
+  - `libc` 0.2.192 adds platform bindings and corrects definitions, mostly for ESP-IDF, Hurd,
+    NuttX, Redox and Emscripten targets. On Linux-GNU it changes the deprecated
+    `CLONE_CLEAR_SIGHAND` and `CLONE_INTO_CGROUP` constants to `c_ulonglong` (#3585), which its
+    notes mark breaking; nothing this crate builds uses them, and every target still builds
+    (<https://github.com/rust-lang/libc/releases/tag/0.2.192>).
   - `hyper-rustls` 0.27.11 is lock-only here — `cargo tree -i hyper-rustls --target all` prints
     nothing because this crate builds reqwest's native TLS — and its movement from 0.27.10 is
     dependabot dependency bumps, an update to rustls 0.23.49, and lint and homepage fixes
