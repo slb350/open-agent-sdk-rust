@@ -1072,6 +1072,10 @@ local gateways, which stream content and then close without setting `finish_reas
 kept distinct from `Stop` because "the model finished" and "the SDK has no information" call
 for different handling.
 
+`finish_reason` is also tolerated when a gateway sends an empty string (`""`) instead of `null` on
+chunks before the last: it is treated as absent, so tool-call arguments still being streamed are
+not cut short and the stream's real reason (or `Unspecified`) is reported.
+
 `MaxToolIterations` is the one variant that does not come from a server: in auto-execution
 mode the SDK, not the model, ends the run when it hits `max_tool_iterations`. It is reported
 only by `client.finish_reason()` and never appears in a `StreamEvent::Finish`.
