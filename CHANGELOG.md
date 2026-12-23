@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.11.15] - 2026-12-22
+## [0.11.15] - 2026-12-23
 
 This patch release treats an empty-string `finish_reason` on an OpenAI-protocol chunk as
 carrying no finish reason, so streams from gateways that send `""` in place of `null` no longer
