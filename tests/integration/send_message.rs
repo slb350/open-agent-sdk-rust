@@ -1,8 +1,38 @@
 //! Capture actual request bodies instead of inspecting messages inserted into history.
 
 use crate::common::{DONE, MockResponse, MockServer, options_for, sse_server};
-use open_agent::{Client, ContentBlock, ImageBlock, ImageDetail, Message, MessageRole, TextBlock};
+use open_agent::{
+    AgentOptions, Client, ContentBlock, ImageBlock, ImageDetail, Message, MessageRole, TextBlock,
+    query,
+};
 use serde_json::{Value, json};
+
+#[tokio::test]
+async fn query_and_client_send_the_same_system_and_user_messages() {
+    let server = sse_server(DONE).await;
+    let options = AgentOptions::builder()
+        .model("m")
+        .base_url(format!("{}/v1", server.uri()))
+        .system_prompt("Be brief")
+        .build()
+        .unwrap();
+    drop(query("Hello", &options).await.unwrap());
+    let mut client = Client::new(options).unwrap();
+    client.send("Hello").await.unwrap();
+    let requests = server.received_requests();
+    assert_eq!(requests.len(), 2);
+    for request in requests {
+        let body: Value = request.body_json().unwrap();
+        assert_eq!(
+            body["messages"],
+            json!([
+                {"role": "system", "content": "Be brief"},
+                {"role": "user", "content": "Hello"}
+            ])
+        );
+    }
+    assert_eq!(client.history().len(), 1);
+}
 
 #[tokio::test]
 async fn text_roles_and_empty_or_multiblock_content_reach_the_wire() {

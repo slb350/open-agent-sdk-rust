@@ -63,19 +63,93 @@ impl Client {
         tool.execute(input).await
     }
 
-    fn record_cancelled_tool(&mut self, tool_use_id: &str) {
-        self.history
-            .push(Message::user_with_blocks(vec![ContentBlock::ToolResult(
-                crate::types::ToolResultBlock::new(
-                    tool_use_id,
-                    serde_json::json!({"error": "Tool execution cancelled"}),
-                ),
-            )]));
+    async fn run_tool_call(
+        &self,
+        call: crate::ToolUseBlock,
+        snapshot: &mut Option<Vec<serde_json::Value>>,
+        last_call: bool,
+    ) -> Result<Message> {
+        use crate::hooks::{PostToolUseEvent, PreToolUseEvent};
+        use serde_json::json;
+
+        let (id, name, mut input) = call.into_parts();
+        let result_message = |value| {
+            Message::user_with_blocks(vec![ContentBlock::ToolResult(crate::ToolResultBlock::new(
+                &id, value,
+            ))])
+        };
+        let cancelled = || result_message(json!({"error": "Tool execution cancelled"}));
+        if self.interrupted.load(Ordering::SeqCst) {
+            return Ok(cancelled());
+        }
+
+        let hooks = self.options.hooks();
+        let has_post = !hooks.post_tool_use.is_empty();
+        // Only the final event can consume this round's history. Earlier hooks
+        // must receive independent snapshots, including all preceding results.
+        let mut event_history = |last_phase: bool| {
+            if last_call && last_phase {
+                snapshot.take()
+            } else {
+                snapshot.clone()
+            }
+            .expect("tool hooks require a history snapshot")
+        };
+
+        let mut blocked = None;
+        if !hooks.pre_tool_use.is_empty() {
+            let event = PreToolUseEvent::new(
+                name.clone(),
+                input.clone(),
+                id.clone(),
+                event_history(!has_post),
+            );
+            if let Some(decision) = hooks.execute_pre_tool_use(event).await {
+                if !decision.continue_execution() {
+                    blocked = Some(decision);
+                } else if let Some(modified) = decision.into_modified_input() {
+                    input = modified;
+                }
+            }
+        }
+
+        // A pre-hook can cancel before any tool side effects.
+        if self.interrupted.load(Ordering::SeqCst) {
+            return Ok(cancelled());
+        }
+        let result = if let Some(decision) = blocked {
+            json!({
+                "error": "Tool execution blocked by hook",
+                "reason": decision.reason().unwrap_or("No reason provided"),
+                "tool": name, "id": id
+            })
+        } else {
+            // Only an executed call with a post-hook needs two owners of the input.
+            let arguments = if has_post {
+                input.clone()
+            } else {
+                input.take()
+            };
+            self.execute_tool_internal(&name, arguments)
+                .await
+                .unwrap_or_else(|e| json!({"error": e.to_string(), "tool": name, "id": id}))
+        };
+
+        if !has_post || self.interrupted.load(Ordering::SeqCst) {
+            return Ok(result_message(result));
+        }
+        let pending = result_message(result.clone());
+        let mut history = event_history(true);
+        history.push(serialize_history_message(&pending)?);
+        let event = PostToolUseEvent::new(name, input, id.clone(), result, history);
+        let replacement = hooks
+            .execute_post_tool_use(event)
+            .await
+            .and_then(crate::HookDecision::into_modified_input);
+        Ok(replacement.map_or(pending, result_message))
     }
 
     async fn auto_execute_loop(&mut self) -> Result<Vec<ContentBlock>> {
-        use crate::types::ToolResultBlock;
-
         let mut iteration = 0;
         let max_iterations = self.options.max_tool_iterations();
 
@@ -86,11 +160,11 @@ impl Client {
                 return Ok(Vec::new());
             }
 
-            let has_tools = blocks
+            let last_call = blocks
                 .iter()
-                .any(|block| matches!(block, ContentBlock::ToolUse(_)));
-            if !has_tools || iteration == max_iterations {
-                if has_tools {
+                .rposition(|block| matches!(block, ContentBlock::ToolUse(_)));
+            if last_call.is_none() || iteration == max_iterations {
+                if last_call.is_some() {
                     self.last_finish_reason = Some(FinishReason::MaxToolIterations);
                 }
                 let text_blocks: Vec<_> = blocks
@@ -111,118 +185,17 @@ impl Client {
             } else {
                 None
             };
-            for block in blocks {
-                if let ContentBlock::ToolUse(tool_use) = block {
-                    if self.interrupted.load(Ordering::SeqCst) {
-                        self.record_cancelled_tool(tool_use.id());
-                        if let Some(snapshot) = &mut running_snapshot {
-                            if let Some(last) = self.history.last() {
-                                snapshot.push(serialize_history_message(last)?);
-                            }
-                        }
-                        continue;
-                    }
-
-                    use crate::hooks::PreToolUseEvent;
-                    let mut tool_input = tool_use.input().clone();
-                    let mut should_execute = true;
-                    let mut block_reason = None;
-
-                    if has_pre_hooks {
-                        let pre_history = running_snapshot
-                            .as_ref()
-                            .expect("hook history snapshot should exist")
-                            .clone();
-                        let pre_event = PreToolUseEvent::new(
-                            tool_use.name().to_string(),
-                            tool_use.input().clone(),
-                            tool_use.id().to_string(),
-                            pre_history,
-                        );
-
-                        if let Some(decision) =
-                            self.options.hooks().execute_pre_tool_use(pre_event).await
-                        {
-                            if !decision.continue_execution() {
-                                should_execute = false;
-                                block_reason = decision.reason().map(ToString::to_string);
-                            } else if let Some(modified) = decision.modified_input() {
-                                tool_input = modified.clone();
-                            }
-                        }
-                    }
-
-                    // Hooks can request cancellation before any tool side effects.
-                    if self.interrupted.load(Ordering::SeqCst) {
-                        self.record_cancelled_tool(tool_use.id());
-                        if let Some(snapshot) = &mut running_snapshot {
-                            if let Some(last) = self.history.last() {
-                                snapshot.push(serialize_history_message(last)?);
-                            }
-                        }
-                        continue;
-                    }
-                    let post_input = has_post_hooks.then(|| tool_input.clone());
-                    let result = if should_execute {
-                        match self
-                            .execute_tool_internal(tool_use.name(), tool_input)
-                            .await
-                        {
-                            Ok(res) => res,
-                            Err(e) => {
-                                serde_json::json!({
-                                    "error": e.to_string(),
-                                    "tool": tool_use.name(),
-                                    "id": tool_use.id()
-                                })
-                            }
-                        }
-                    } else {
-                        serde_json::json!({
-                            "error": "Tool execution blocked by hook",
-                            "reason": block_reason.unwrap_or_else(|| "No reason provided".to_string()),
-                            "tool": tool_use.name(),
-                            "id": tool_use.id()
-                        })
-                    };
-
-                    let mut final_result = result;
-                    if has_post_hooks && !self.interrupted.load(Ordering::SeqCst) {
-                        use crate::hooks::PostToolUseEvent;
-                        let pending_result =
-                            Message::user_with_blocks(vec![ContentBlock::ToolResult(
-                                ToolResultBlock::new(tool_use.id(), final_result.clone()),
-                            )]);
-                        let mut post_history_snapshot = running_snapshot
-                            .as_ref()
-                            .expect("hook history snapshot should exist")
-                            .clone();
-                        post_history_snapshot.push(serialize_history_message(&pending_result)?);
-                        let post_event = PostToolUseEvent::new(
-                            tool_use.name().to_string(),
-                            post_input.expect("post-hook input is retained"),
-                            tool_use.id().to_string(),
-                            final_result.clone(),
-                            post_history_snapshot,
-                        );
-
-                        if let Some(decision) =
-                            self.options.hooks().execute_post_tool_use(post_event).await
-                        {
-                            if let Some(modified) = decision.modified_input() {
-                                final_result = modified.clone();
-                            }
-                        }
-                    }
-
-                    let tool_result = ToolResultBlock::new(tool_use.id(), final_result);
-                    let tool_result_msg =
-                        Message::user_with_blocks(vec![ContentBlock::ToolResult(tool_result)]);
-                    if let Some(snapshot) = &mut running_snapshot {
-                        snapshot.push(serialize_history_message(&tool_result_msg)?);
-                    }
-                    self.history.push(tool_result_msg);
+            for (index, block) in blocks.into_iter().enumerate() {
+                let ContentBlock::ToolUse(call) = block else {
+                    continue;
+                };
+                let result = self
+                    .run_tool_call(call, &mut running_snapshot, Some(index) == last_call)
+                    .await?;
+                if let Some(snapshot) = &mut running_snapshot {
+                    snapshot.push(serialize_history_message(&result)?);
                 }
+                self.history.push(result);
             }
 
             // Every call retains a result, including skipped calls, so a later explicit

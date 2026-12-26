@@ -23,6 +23,41 @@
     }
 
     #[test]
+    fn normalize_extended_properties_in_place_and_preserve_flag_precedence() {
+        let schema = json!({
+            "always": { "required": true, "optional": true, "default": 2 },
+            "defaulted": { "default": null },
+            "explicit": { "required": false },
+            "ignored": 1,
+            "nested": { "type": "array", "items": {"description": "keep this allocation"} },
+            "optional": { "optional": true },
+            "shorthand": "int",
+        });
+        let description = schema["nested"]["items"]["description"]
+            .as_str()
+            .unwrap()
+            .as_ptr();
+        let result = convert_schema_to_openai(schema);
+        assert_eq!(result["required"], json!(["always", "nested", "shorthand"]));
+        let properties = &result["properties"];
+        assert_eq!(properties["always"], json!({"default": 2}));
+        assert_eq!(properties["defaulted"], json!({"default": null}));
+        assert_eq!(properties["explicit"], json!({}));
+        assert_eq!(properties["optional"], json!({}));
+        assert!(properties.get("ignored").is_none());
+        assert_eq!(properties["shorthand"]["type"], "integer");
+        let retained = properties["nested"]["items"]["description"]
+            .as_str()
+            .unwrap();
+        assert_eq!(retained, "keep this allocation");
+        assert_eq!(
+            retained.as_ptr(),
+            description,
+            "nested strings should be moved"
+        );
+    }
+
+    #[test]
     fn test_convert_full_schema() {
         let schema = json!({
             "type": "object",

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Performance
+
+- Join adjacent text as manual streams arrive and move the completed turn into history.
+  Callers still receive each original fragment.
+- Reuse the final tool hook's history snapshot and move tool inputs and replacements
+  through automatic execution. All hook types now share the same ordered dispatch.
+- Normalize tool parameters in place and avoid extra copies of parsed arguments and result
+  payloads during Anthropic translation. Both request paths share system prompt assembly.
+
 ### Maintenance
 
 - Refresh immutable action pins to `taiki-e/install-action` v2.91.3 and

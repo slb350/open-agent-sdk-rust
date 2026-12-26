@@ -25,14 +25,6 @@ async fn client(auto: bool) -> (MockServer, Client) {
     (server, Client::new(options).unwrap())
 }
 
-async fn drain(client: &mut Client) -> String {
-    let mut blocks = Vec::new();
-    while let Some(block) = client.receive().await.unwrap() {
-        blocks.push(block);
-    }
-    text_of(&blocks)
-}
-
 #[tokio::test]
 async fn new_auto_requests_replace_completed_or_abandoned_output() {
     for completed in [false, true] {
@@ -44,7 +36,7 @@ async fn new_auto_requests_replace_completed_or_abandoned_output() {
                 "turn 1 "
             );
             if completed {
-                assert_eq!(drain(&mut client).await, "done");
+                assert_eq!(common::drain_text(&mut client).await, "done");
                 assert!(client.receive().await.unwrap().is_none());
             }
             if structured {
@@ -53,7 +45,7 @@ async fn new_auto_requests_replace_completed_or_abandoned_output() {
                 client.send("second").await.unwrap();
             }
             assert_eq!(
-                drain(&mut client).await,
+                common::drain_text(&mut client).await,
                 "turn 2 done",
                 "completed={completed}, structured={structured}"
             );
@@ -69,7 +61,7 @@ async fn interrupt_discards_auto_output_and_next_request_resumes() {
     client.interrupt_handle().store(true, Ordering::SeqCst);
     assert!(client.receive().await.unwrap().is_none());
     client.send("second").await.unwrap();
-    assert_eq!(drain(&mut client).await, "turn 2 done");
+    assert_eq!(common::drain_text(&mut client).await, "turn 2 done");
 }
 
 #[tokio::test]
@@ -85,7 +77,7 @@ async fn clear_history_abandons_pending_output_in_both_modes() {
         assert!(client.receive().await.unwrap().is_none(), "auto={auto}");
         assert!(client.history().is_empty());
         client.send("second").await.unwrap();
-        assert_eq!(drain(&mut client).await, "turn 2 done");
+        assert_eq!(common::drain_text(&mut client).await, "turn 2 done");
         assert_eq!(client.history().len(), 2);
     }
 }
@@ -96,7 +88,7 @@ async fn new_manual_send_discards_partial_assistant_history() {
     client.send("first").await.unwrap();
     assert!(client.receive().await.unwrap().is_some());
     client.send("second").await.unwrap();
-    assert_eq!(drain(&mut client).await, "turn 2 done");
+    assert_eq!(common::drain_text(&mut client).await, "turn 2 done");
     let assistants: Vec<_> = client
         .history()
         .iter()

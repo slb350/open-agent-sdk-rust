@@ -30,7 +30,7 @@ mod request;
 
 use crate::types::{
     AgentOptions, AnthropicRequest, ApiProtocol, ContentBlock, FinishReason, Message, MessageRole,
-    OpenAIContent, OpenAIMessage, OpenAIRequest, StreamEvent,
+    OpenAIRequest, StreamEvent,
 };
 use crate::utils::{
     AnthropicAccumulator, StreamAccumulator, coalesce_text_blocks, drive,
