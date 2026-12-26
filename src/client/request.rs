@@ -31,15 +31,23 @@ pub(super) fn build_request(options: &AgentOptions, messages: Vec<OpenAIMessage>
     }
 }
 
-pub(super) fn history_messages(options: &AgentOptions, history: &[Message]) -> Vec<OpenAIMessage> {
-    let mut messages =
-        Vec::with_capacity(history.len() + usize::from(!options.system_prompt().is_empty()));
-    if !options.system_prompt().is_empty() {
-        messages.push(message(
-            "system",
-            OpenAIContent::Text(options.system_prompt().to_string()),
-        ));
+fn initial_messages(options: &AgentOptions, turns: usize) -> Vec<OpenAIMessage> {
+    let system = options.system_prompt();
+    let mut messages = Vec::with_capacity(turns + usize::from(!system.is_empty()));
+    if !system.is_empty() {
+        messages.push(message("system", OpenAIContent::Text(system.to_string())));
     }
+    messages
+}
+
+pub(super) fn prompt_messages(options: &AgentOptions, prompt: &str) -> Vec<OpenAIMessage> {
+    let mut messages = initial_messages(options, 1);
+    messages.push(message("user", OpenAIContent::Text(prompt.to_string())));
+    messages
+}
+
+pub(super) fn history_messages(options: &AgentOptions, history: &[Message]) -> Vec<OpenAIMessage> {
+    let mut messages = initial_messages(options, history.len());
     for entry in history {
         if let [ContentBlock::Text(only)] = entry.content.as_slice() {
             messages.push(message(

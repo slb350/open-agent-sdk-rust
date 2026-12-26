@@ -342,11 +342,7 @@ async fn a_tool_continuation_sends_no_empty_text() {
         client.send("add one").await.expect("first request");
 
         if auto {
-            let mut output = Vec::new();
-            while let Some(block) = client.receive().await.expect("auto round") {
-                output.push(block);
-            }
-            assert_eq!(common::text_of(&output), "done");
+            assert_eq!(common::drain_text(&mut client).await, "done");
         } else {
             let Some(ContentBlock::ToolUse(call)) = client.receive().await.expect("tool call")
             else {

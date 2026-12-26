@@ -162,17 +162,16 @@ fn convert_turn(message: &OpenAIMessage) -> Option<AnthropicMessage> {
 
     if let Some(tool_calls) = &message.tool_calls {
         for call in tool_calls {
-            blocks.push(json!({
+            let mut block = json!({
                 "type": "tool_use",
                 "id": call.id,
                 "name": call.function.name,
-                // Arguments cross the OpenAI wire as a JSON *string*; Anthropic wants the
-                // parsed object. An unparseable string means the model emitted malformed
-                // arguments, and an empty object is the same fallback the OpenAI-side
-                // accumulator applies rather than failing the whole turn.
-                "input": serde_json::from_str::<Value>(&call.function.arguments)
-                    .unwrap_or_else(|_| json!({})),
-            }));
+            });
+            // Move the parsed tree into the block. Interpolating it into json! would
+            // serialize it again. Malformed arguments keep the empty-object fallback.
+            block["input"] =
+                serde_json::from_str(&call.function.arguments).unwrap_or_else(|_| json!({}));
+            blocks.push(block);
         }
     }
 
@@ -264,11 +263,11 @@ fn parse_data_uri(url: &str) -> Option<(&str, &str)> {
 /// Parallel tool calls arrive here as consecutive OpenAI `tool` messages, so a run of them
 /// has to collapse into one message rather than becoming several.
 fn push_tool_result(messages: &mut Vec<AnthropicMessage>, message: &OpenAIMessage) {
-    let block = json!({
+    let mut block = json!({
         "type": "tool_result",
-        "tool_use_id": message.tool_call_id.clone().unwrap_or_default(),
-        "content": plain_text(message).unwrap_or_default(),
+        "tool_use_id": message.tool_call_id.as_deref().unwrap_or_default(),
     });
+    block["content"] = Value::String(plain_text(message).unwrap_or_default());
 
     // Tool results carry whole command outputs and file contents, so the block is moved into
     // the merge and handed back only when there was no open turn to absorb it.
@@ -278,7 +277,7 @@ fn push_tool_result(messages: &mut Vec<AnthropicMessage>, message: &OpenAIMessag
 
     messages.push(AnthropicMessage {
         role: "user".to_string(),
-        content: json!([block]),
+        content: Value::Array(vec![block]),
     });
 }
 
