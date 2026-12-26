@@ -39,15 +39,20 @@ pub fn coalesce_text_blocks(blocks: &[ContentBlock]) -> Vec<ContentBlock> {
     let mut joined: Vec<ContentBlock> = Vec::new();
 
     for block in blocks {
-        match (joined.last_mut(), block) {
-            (Some(ContentBlock::Text(previous)), ContentBlock::Text(next)) => {
-                previous.text.push_str(&next.text);
-            }
-            (_, other) => joined.push(other.clone()),
-        }
+        append_history_block(&mut joined, block);
     }
 
     joined
+}
+
+/// Keep one owned block per text run while the caller retains the original fragments.
+pub(crate) fn append_history_block(joined: &mut Vec<ContentBlock>, block: &ContentBlock) {
+    match (joined.last_mut(), block) {
+        (Some(ContentBlock::Text(previous)), ContentBlock::Text(next)) => {
+            previous.text.push_str(&next.text);
+        }
+        (_, other) => joined.push(other.clone()),
+    }
 }
 
 #[cfg(test)]

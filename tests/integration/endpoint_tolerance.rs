@@ -7,13 +7,11 @@
 //! malformed payload and failed a stream that was otherwise complete.
 
 use crate::common::{
-    DONE, MockResponse, MockServer, anthropic_frame, anthropic_text_response, sole_finish_reason,
-    text_chunk, text_of_events,
+    DONE, MockResponse, MockServer, anthropic_frame, anthropic_text_response, drain_text,
+    sole_finish_reason, text_chunk, text_of_events,
 };
 use futures::StreamExt;
-use open_agent::{
-    AgentOptions, ApiProtocol, Client, ContentBlock, FinishReason, StreamEvent, query,
-};
+use open_agent::{AgentOptions, ApiProtocol, Client, FinishReason, StreamEvent, query};
 
 async fn collect(options: &AgentOptions) -> Vec<StreamEvent> {
     let mut stream = query("hi", options).await.expect("start query");
@@ -69,13 +67,7 @@ async fn a_trailing_slash_is_tolerated_by_client_requests() {
     let mut client =
         Client::new(options(&server, "/", ApiProtocol::OpenAiChat)).expect("client builds");
     client.send("hi").await.expect("send reaches the endpoint");
-    let mut text = String::new();
-    while let Some(block) = client.receive().await.expect("receive") {
-        if let ContentBlock::Text(block) = block {
-            text.push_str(&block.text);
-        }
-    }
-    assert_eq!(text, "ok");
+    assert_eq!(drain_text(&mut client).await, "ok");
 }
 
 #[tokio::test]

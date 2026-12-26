@@ -17,15 +17,14 @@ impl Client {
         } else {
             match self.receive_one().await? {
                 Some(block) => {
-                    self.manual_receive_buffer.push(block.clone());
+                    crate::utils::append_history_block(&mut self.manual_receive_buffer, &block);
                     Ok(Some(block))
                 }
                 None => {
                     if self.interrupted.load(Ordering::SeqCst) && self.current_stream.is_some() {
                         self.discard_pending_output();
-                    } else if !self.manual_receive_buffer.is_empty() {
-                        let blocks = std::mem::take(&mut self.manual_receive_buffer);
-                        self.push_assistant(&blocks);
+                    } else {
+                        self.flush_manual_assistant();
                     }
                     Ok(None)
                 }

@@ -157,7 +157,7 @@ fn an_assistant_tool_call_becomes_a_tool_use_block_with_parsed_input() {
             call_type: "function".to_string(),
             function: OpenAIFunction {
                 name: "search".to_string(),
-                arguments: r#"{"q":"rust"}"#.to_string(),
+                arguments: r#"{"q":"rust","filter":{"tags":["a",null,2]}}"#.to_string(),
             },
         }]),
         tool_call_id: None,
@@ -170,7 +170,10 @@ fn an_assistant_tool_call_becomes_a_tool_use_block_with_parsed_input() {
     assert_eq!(block["id"], json!("call_1"));
     assert_eq!(block["name"], json!("search"));
     // Parsed into an object, not passed through as the JSON string OpenAI sends.
-    assert_eq!(block["input"], json!({ "q": "rust" }));
+    assert_eq!(
+        block["input"],
+        json!({"q": "rust", "filter":{"tags":["a", null, 2]}})
+    );
 }
 
 #[test]
@@ -331,8 +334,14 @@ fn consecutive_tool_results_merge_into_one_user_turn() {
     };
 
     let out = wire(&request_with(vec![
-        result("call_1", "a"),
-        result("call_2", "b"),
+        result("call_1", "é\n\"quoted\""),
+        OpenAIMessage {
+            content: Some(OpenAIContent::Parts(vec![
+                OpenAIContentPart::text("second "),
+                OpenAIContentPart::text("result"),
+            ])),
+            ..result("call_2", "")
+        },
     ]));
 
     let messages = out["messages"].as_array().expect("array");
@@ -340,7 +349,9 @@ fn consecutive_tool_results_merge_into_one_user_turn() {
     let blocks = messages[0]["content"].as_array().expect("block array");
     assert_eq!(blocks.len(), 2);
     assert_eq!(blocks[0]["tool_use_id"], json!("call_1"));
+    assert_eq!(blocks[0]["content"], "é\n\"quoted\"");
     assert_eq!(blocks[1]["tool_use_id"], json!("call_2"));
+    assert_eq!(blocks[1]["content"], "second result");
 }
 
 #[test]

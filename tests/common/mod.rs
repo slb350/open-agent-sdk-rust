@@ -8,7 +8,7 @@
 use std::sync::{Arc, Mutex};
 
 use futures::StreamExt;
-use open_agent::{AgentOptions, ContentBlock, FinishReason, Message, StreamEvent, query};
+use open_agent::{AgentOptions, Client, ContentBlock, FinishReason, Message, StreamEvent, query};
 use serde::de::DeserializeOwned;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -371,6 +371,17 @@ pub fn anthropic_text_response(text: &str, stop_reason: &str) -> String {
         ),
     ]
     .concat()
+}
+
+/// Drains a successful client response for tests interested only in its text.
+pub async fn drain_text(client: &mut Client) -> String {
+    let mut text = String::new();
+    while let Some(block) = client.receive().await.expect("receive") {
+        if let ContentBlock::Text(block) = block {
+            text.push_str(&block.text);
+        }
+    }
+    text
 }
 
 /// Concatenates the text of every `ContentBlock::Text` in `blocks`.

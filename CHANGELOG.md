@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.16] - 2026-12-26
+
+This patch reduces copying in streaming, tool execution, and request preparation.
+The public API and the order of streamed events are unchanged.
+
+### Performance
+
+- Join adjacent text in conversation history as manual streams arrive. Callers still
+  receive each original fragment.
+- Reuse the final tool hook's history snapshot and move tool inputs and replacements
+  through automatic execution. All hook types share the same ordered dispatch.
+- Normalize tool parameters in place and avoid extra copies of parsed arguments and
+  results when translating Anthropic requests. Both request paths share system prompt
+  assembly.
+
 ## [0.11.15] - 2026-12-23
 
 This patch release treats an empty-string `finish_reason` on an OpenAI-protocol chunk as

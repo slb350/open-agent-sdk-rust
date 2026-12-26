@@ -109,6 +109,10 @@ impl ToolUseBlock {
     pub fn input(&self) -> &serde_json::Value {
         &self.input
     }
+
+    pub(crate) fn into_parts(self) -> (String, String, serde_json::Value) {
+        (self.id, self.name, self.input)
+    }
 }
 
 /// A JSON tool result paired with the originating [`ToolUseBlock`] ID.
