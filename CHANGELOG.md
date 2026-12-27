@@ -12,6 +12,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Updated the pinned GitHub Actions to `taiki-e/install-action` v2.91.7 and
   `softprops/action-gh-release` v3.1.0. The workflow policy checks the new
   installer commit and version. The cargo-mutants version stays at 27.1.0.
+- Refreshed the ten Rust-1.85-compatible lockfile entries `cargo update` can move: `cc`
+  1.16.0, `js-sys` 0.3.108, `proc-macro2` 1.0.112, `rustix` 1.1.7, `wasm-bindgen` 0.2.131,
+  `wasm-bindgen-futures` 0.4.81, `wasm-bindgen-macro` 0.2.131, `wasm-bindgen-macro-support`
+  0.2.131, `wasm-bindgen-shared` 0.2.131, `web-sys` 0.3.108, and a new `windows-sys` 0.101.0
+  entry that `rustix` 1.1.7 selects on Windows targets in place of 0.61.2. The lock grows from
+  197 to 198 entries. No dependency requirement and no public API changed; cargo-audit and
+  osv-scanner report no vulnerability, warning or OSV finding before or after, because the
+  three `rustix` advisories below are published only in its GitHub repository, not in RustSec,
+  OSV or the GitHub Advisory Database. Upstream notes for each change:
+
+  - `cc` 1.16.0 (`openssl-sys` build dependency, native TLS path) inherits x86 target features
+    with MSVC and clang-cl (#2197), keeps compiler diagnostics that are not valid UTF-8
+    (#2198), and fixes the Mac Catalyst library search path (#2204), GNU cross-compiler
+    detection for bare-metal RISC-V targets (#2193), and wasm32-webp2 target parsing (#2192)
+    (<https://github.com/rust-lang/cc-rs/releases/tag/cc-v1.16.0>); its notes label none of
+    this a security release.
+  - `proc-macro2` 1.0.108 through 1.0.112 (compiled into every derive-macro build) tighten the
+    lexer — rejecting bare-underscore literal suffixes, reserved prefixed tokens, reserved
+    binary, octal and hex-float literals, and unescaped quotes and control characters in byte
+    and char literals — and fix a stack overflow when formatting deeply nested token streams
+    (#552) (<https://github.com/dtolnay/proc-macro2/compare/1.0.107...1.0.112>); the
+    repository carries no changelog or releases, so the compare is the record.
+  - `rustix` 1.1.7 (through `tempfile` and `native-tls`, reqwest; compiled only for macOS)
+    fixes three low-severity repository advisories: `fd_set_remove` on an empty slice
+    is undefined behaviour on Windows
+    ([GHSA-f5c4-f93f-qm56](https://github.com/bytecodealliance/rustix/security/advisories/GHSA-f5c4-f93f-qm56)),
+    the infallible clock-resolution query reads uninitialized stack memory on unsupported alarm
+    clocks
+    ([GHSA-86qc-xh4f-cmm7](https://github.com/bytecodealliance/rustix/security/advisories/GHSA-86qc-xh4f-cmm7)),
+    and the safe `futex::fd` wrapper passes unmasked flags and can forge a duplicate owned
+    descriptor
+    ([GHSA-2q8x-hw2c-gjj5](https://github.com/bytecodealliance/rustix/security/advisories/GHSA-2q8x-hw2c-gjj5)),
+    all affecting `< 1.1.7`. This crate's builds enable only `rustix`'s `fs` and `std`
+    features, and the three functions sit behind its `event`, `time` and `thread` features, so
+    none is compiled here and no `Cargo.toml` floor is added. The release also carries
+    cross-platform fixes — an msync errno, an OFD-lock panic, full `sun_path` address reads,
+    s390x musl `FsWord`, 32-bit sleep fallbacks, Redox and Android unmasking — configures the
+    MSRV-aware dependency resolver (#1761), and moves its Windows dependency to windows-sys
+    0.101 (#1757) (<https://github.com/bytecodealliance/rustix/compare/v1.1.6...v1.1.7>); the repository
+    carries no CHANGELOG.md, so the compare is the record.
+  - `windows-sys` 0.101.0 (new lock entry, Windows targets only) regenerates its raw bindings
+    with updated linking support and Rust 2024; the windows-rs umbrella crates now require Rust
+    1.85, this crate's MSRV
+    (<https://github.com/microsoft/windows-rs/releases/tag/101>).
+  - The wasm-bindgen workspace — `wasm-bindgen` 0.2.131, `js-sys` and `web-sys` 0.3.108,
+    `wasm-bindgen-futures` 0.4.81 (wasm targets only, through reqwest) — adds `ExportedClass`,
+    Wasm source maps, Emscripten `panic=unwind` support and `SafeInteger`, stabilizes the
+    `js_sys::Temporal` bindings, and moves the `experimental_tokio` glue onto Tokio 1.55's
+    host-driven `LocalEventLoop`, which is why the optional `tokio` dependency moves from
+    `wasm-bindgen-futures` to `js-sys`; the release's MSRV bump to 1.88 names the CLI, which
+    this lock does not contain
+    (<https://github.com/wasm-bindgen/wasm-bindgen/blob/0.2.131/CHANGELOG.md>).
 
 ## [0.11.16] - 2026-12-26
 
