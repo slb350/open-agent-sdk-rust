@@ -5,7 +5,8 @@ use crate::common::{
 };
 use futures::StreamExt;
 use open_agent::{
-    AgentOptions, Client, ContentBlock, Error, HookDecision, Hooks, StreamEvent, query, tool,
+    AgentOptions, Client, ContentBlock, Error, HookDecision, Hooks, Message, StreamEvent,
+    ToolResultBlock, ToolUseBlock, query, tool,
 };
 use serde_json::{Value, json};
 use std::sync::{
@@ -40,7 +41,19 @@ async fn auto_hooks_block_modify_and_transform_results_before_the_continuation()
     let observed = Arc::new(Mutex::new(Vec::new()));
     let captured_results = Arc::clone(&observed);
     let hooks = Hooks::new()
-        .add_pre_tool_use(|event| async move {
+        .add_pre_tool_use(move |event| async move {
+            // Later calls see the final result from each earlier post-hook.
+            let prior = &event.history[2..];
+            assert_eq!(
+                prior.len(),
+                calls
+                    .iter()
+                    .position(|name| *name == event.tool_name)
+                    .unwrap()
+            );
+            for message in prior {
+                assert_eq!(message["content"][0]["content"]["handled"], true);
+            }
             (event.tool_name == "blocked").then(|| HookDecision::block("denied"))
         })
         .add_pre_tool_use(|event| async move {
@@ -54,11 +67,12 @@ async fn auto_hooks_block_modify_and_transform_results_before_the_continuation()
         .add_post_tool_use(move |event| {
             let captured_results = Arc::clone(&captured_results);
             async move {
-                captured_results.lock().unwrap().push((
-                    event.tool_name.clone(),
-                    event.tool_input,
-                    event.tool_result.clone(),
-                ));
+                let (pending, prior) = event.history.split_last().unwrap();
+                assert_eq!(pending["content"][0]["tool_use_id"], event.tool_use_id);
+                assert_eq!(pending["content"][0]["content"], event.tool_result);
+                let mut results = captured_results.lock().unwrap();
+                assert_eq!(prior.len(), 2 + results.len());
+                results.push((event.tool_name, event.tool_input, event.tool_result.clone()));
                 let mut result = event.tool_result;
                 result["handled"] = json!(true);
                 Some(HookDecision::modify_input(result, "annotated"))
@@ -113,6 +127,7 @@ async fn auto_hooks_block_modify_and_transform_results_before_the_continuation()
                 .collect::<Vec<_>>(),
             calls
         );
+        assert_eq!(observed[0].1, json!({"value": 500}));
         assert_eq!(observed[0].2["reason"], "denied");
         assert_eq!(observed[1].1, json!({"value": 100}));
         assert_eq!(observed[1].2, json!({"result": 200}));
@@ -182,19 +197,82 @@ async fn manual_receive_leaves_tool_execution_to_the_caller_and_skips_tool_hooks
     assert_eq!(result, json!({"result": 42}));
 }
 
-#[tokio::test]
-async fn auto_continuation_is_not_a_user_prompt_submission() {
+// One tool call followed by a continuation with the requested final response.
+async fn double_client(hooks: Hooks, reply: String) -> (MockServer, Client) {
     let requests = AtomicUsize::new(0);
     let server = MockServer::start_handler("/v1/chat/completions", move |_| {
         let response = if requests.fetch_add(1, Ordering::SeqCst) == 0 {
             tool_chunk("call-1", "double", r#"{"value":21}"#) + DONE
         } else {
-            text_chunk("done", Some("stop")) + DONE
+            reply.clone() + DONE
         };
         MockResponse::sse(response)
     })
     .await;
 
+    let options = AgentOptions::builder()
+        .model("m")
+        .base_url(format!("{}/v1", server.uri()))
+        .tool(tool("double", "Double a value").build(|input| async move {
+            Ok(json!({"result": input["value"].as_i64().unwrap() * 2}))
+        }))
+        .hooks(hooks)
+        .auto_execute_tools(true)
+        .build()
+        .unwrap();
+    (server, Client::new(options).unwrap())
+}
+
+#[tokio::test]
+async fn tool_hooks_receive_structured_history_at_each_lifecycle_stage() {
+    let expected = [
+        Message::user("double 21"),
+        Message::assistant(vec![ContentBlock::ToolUse(ToolUseBlock::new(
+            "call-1",
+            "double",
+            json!({"value": 21}),
+        ))]),
+        Message::user_with_blocks(vec![ContentBlock::ToolResult(ToolResultBlock::new(
+            "call-1",
+            json!({"result": 42}),
+        ))]),
+    ]
+    .map(|message| serde_json::to_value(message).unwrap());
+
+    for (pre, post) in [(true, false), (false, true), (true, true)] {
+        let mut hooks = Hooks::new();
+        let captured = Arc::new(Mutex::new(Vec::new()));
+        if pre {
+            let history = Arc::clone(&captured);
+            hooks = hooks.add_pre_tool_use(move |event| {
+                history.lock().unwrap().push(event.history);
+                async { Some(HookDecision::continue_()) }
+            });
+        }
+        if post {
+            let history = Arc::clone(&captured);
+            hooks = hooks.add_post_tool_use(move |event| {
+                history.lock().unwrap().push(event.history);
+                async { None }
+            });
+        }
+        let (server, mut client) = double_client(hooks, String::new()).await;
+        client.send("double 21").await.unwrap();
+        assert!(client.receive().await.unwrap().is_none());
+        assert_eq!(server.received_requests().len(), 2);
+        let histories = captured.lock().unwrap();
+        assert_eq!(histories.len(), usize::from(pre) + usize::from(post));
+        if pre {
+            assert_eq!(histories[0], expected[..2]);
+        }
+        if post {
+            assert_eq!(histories.last().unwrap(), &expected);
+        }
+    }
+}
+
+#[tokio::test]
+async fn auto_continuation_is_not_a_user_prompt_submission() {
     // The hook records each prompt it sees and rewrites it, so a continuation that reaches it
     // is visible both in the record and in the request the server receives.
     let submitted = Arc::new(Mutex::new(Vec::new()));
@@ -209,24 +287,9 @@ async fn auto_continuation_is_not_a_user_prompt_submission() {
             ))
         }
     });
-    let options = AgentOptions::builder()
-        .model("m")
-        .base_url(format!("{}/v1", server.uri()))
-        .tool(tool("double", "Double a value").build(|input| async move {
-            Ok(json!({"result": input["value"].as_i64().unwrap() * 2}))
-        }))
-        .hooks(hooks)
-        .auto_execute_tools(true)
-        .build()
-        .unwrap();
-    let mut client = Client::new(options).unwrap();
+    let (server, mut client) = double_client(hooks, text_chunk("done", Some("stop"))).await;
     client.send("double 21").await.unwrap();
-    let mut output = Vec::new();
-    while let Some(block) = client.receive().await.unwrap() {
-        output.push(block);
-    }
-
-    assert_eq!(common::text_of(&output), "done");
+    assert_eq!(common::drain_text(&mut client).await, "done");
     assert_eq!(*submitted.lock().unwrap(), vec!["double 21".to_string()]);
     let requests = server.received_requests();
     assert_eq!(requests.len(), 2);
@@ -243,17 +306,6 @@ async fn auto_continuation_is_not_a_user_prompt_submission() {
 
 #[tokio::test]
 async fn auto_continuation_proceeds_when_a_hook_blocks_empty_prompts() {
-    let requests = AtomicUsize::new(0);
-    let server = MockServer::start_handler("/v1/chat/completions", move |_| {
-        let response = if requests.fetch_add(1, Ordering::SeqCst) == 0 {
-            tool_chunk("call-1", "double", r#"{"value":21}"#) + DONE
-        } else {
-            text_chunk("done", Some("stop")) + DONE
-        };
-        MockResponse::sse(response)
-    })
-    .await;
-
     let hooks = Hooks::new().add_user_prompt_submit(|event| async move {
         event
             .prompt
@@ -261,23 +313,9 @@ async fn auto_continuation_proceeds_when_a_hook_blocks_empty_prompts() {
             .is_empty()
             .then(|| HookDecision::block("empty prompts are not allowed"))
     });
-    let options = AgentOptions::builder()
-        .model("m")
-        .base_url(format!("{}/v1", server.uri()))
-        .tool(tool("double", "Double a value").build(|input| async move {
-            Ok(json!({"result": input["value"].as_i64().unwrap() * 2}))
-        }))
-        .hooks(hooks)
-        .auto_execute_tools(true)
-        .build()
-        .unwrap();
-    let mut client = Client::new(options).unwrap();
+    let (_server, mut client) = double_client(hooks, text_chunk("done", Some("stop"))).await;
     client.send("double 21").await.unwrap();
-    let mut output = Vec::new();
-    while let Some(block) = client.receive().await.unwrap() {
-        output.push(block);
-    }
-    assert_eq!(common::text_of(&output), "done");
+    assert_eq!(common::drain_text(&mut client).await, "done");
 
     // A caller who submits an empty prompt is still subject to the hook.
     let error = client.send("").await.expect_err("the hook blocks it");

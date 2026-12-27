@@ -10,24 +10,7 @@ pub async fn query(prompt: &str, options: &AgentOptions) -> Result<EventStream> 
         .build()
         .map_err(Error::Http)?;
 
-    let mut messages = Vec::new();
-
-    if !options.system_prompt().is_empty() {
-        messages.push(OpenAIMessage {
-            role: "system".to_string(),
-            content: Some(OpenAIContent::Text(options.system_prompt().to_string())),
-            tool_calls: None,
-            tool_call_id: None,
-        });
-    }
-
-    messages.push(OpenAIMessage {
-        role: "user".to_string(),
-        content: Some(OpenAIContent::Text(prompt.to_string())),
-        tool_calls: None,
-        tool_call_id: None,
-    });
-
+    let messages = request::prompt_messages(options, prompt);
     let request = request::build_request(options, messages);
 
     stream_request(&client, options, &request).await

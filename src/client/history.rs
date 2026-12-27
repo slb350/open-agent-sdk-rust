@@ -11,8 +11,15 @@ impl Client {
         self.discard_pending_output();
     }
 
-    // Join adjacent streamed fragments before replaying the assistant turn.
-    pub(crate) fn push_assistant(&mut self, blocks: &[ContentBlock]) {
+    // Manual receive has already joined adjacent fragments as they arrived.
+    fn flush_manual_assistant(&mut self) {
+        if !self.manual_receive_buffer.is_empty() {
+            let blocks = std::mem::take(&mut self.manual_receive_buffer);
+            self.history.push(Message::assistant(blocks));
+        }
+    }
+
+    fn push_assistant(&mut self, blocks: &[ContentBlock]) {
         self.history
             .push(Message::assistant(coalesce_text_blocks(blocks)));
     }
@@ -22,10 +29,7 @@ impl Client {
     pub fn add_tool_result(&mut self, tool_use_id: &str, content: serde_json::Value) -> Result<()> {
         use crate::types::ToolResultBlock;
 
-        if !self.manual_receive_buffer.is_empty() {
-            let blocks = std::mem::take(&mut self.manual_receive_buffer);
-            self.push_assistant(&blocks);
-        }
+        self.flush_manual_assistant();
 
         // Preserve the call ID until the protocol-specific wire conversion.
         self.history.push(Message::new(

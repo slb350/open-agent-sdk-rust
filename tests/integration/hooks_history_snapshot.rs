@@ -11,13 +11,19 @@ use std::sync::{Arc, Mutex};
 async fn user_prompt_hook_receives_complete_serialized_history() {
     let captured_history = Arc::new(Mutex::new(None::<Vec<Value>>));
     let hook_history = Arc::clone(&captured_history);
-    let hooks = Hooks::new().add_user_prompt_submit(move |event| {
-        let hook_history = Arc::clone(&hook_history);
-        async move {
-            *hook_history.lock().expect("history capture lock") = Some(event.history);
-            Some(HookDecision::block("captured before request"))
-        }
-    });
+    let hooks = Hooks::new()
+        .add_user_prompt_submit(|mut event| async move {
+            event.history.clear();
+            None
+        })
+        .add_user_prompt_submit(move |event| {
+            let hook_history = Arc::clone(&hook_history);
+            async move {
+                *hook_history.lock().expect("history capture lock") = Some(event.history);
+                Some(HookDecision::block("captured before request"))
+            }
+        })
+        .add_user_prompt_submit(|_| async { panic!("a block ends the prompt hook chain") });
 
     let options = AgentOptions::builder()
         .model("test-model")

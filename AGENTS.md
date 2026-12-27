@@ -18,7 +18,7 @@ This AGENTS.md is the tracked, authoritative instruction file for agents working
 
 ## Project Description
 
-A lightweight Rust SDK (v0.11.15 published — see CHANGELOG.md) for building AI agents with local or cloud LLMs. Speaks two wire protocols: OpenAI chat completions and Anthropic messages, selected per endpoint with `ApiProtocol`. Rust port of the Python open-agent-sdk. Published to crates.io as `open-agent-sdk`.
+A lightweight Rust SDK (v0.11.16 published — see CHANGELOG.md) for building AI agents with local or cloud LLMs. Speaks two wire protocols: OpenAI chat completions and Anthropic messages, selected per endpoint with `ApiProtocol`. Rust port of the Python open-agent-sdk. Published to crates.io as `open-agent-sdk`.
 
 ## Repository Structure
 
@@ -412,7 +412,7 @@ cargo test --test repo_policy mutation_ci_scope
 ## Development Rules
 
 - Client pending output has one reset path used by `send`, `send_message`, and `clear_history`. Auto output uses an owning iterator; exhausted output must never suppress a later request or survive interruption.
-- `src/client/request.rs` is a real module shared by query and Client request assembly so this logic is visible to mutation testing. Keep protocol translation at `stream_request`.
+- `src/client/request.rs` shares `initial_messages` between `query` and `Client`. Add the configured system prompt once, outside client history. Keep protocol translation at `stream_request`.
 - Client stream errors close pending transport and discard partial history in both modes; later receives cannot resume a broken turn. Automatic tool loops honor cancellation from hooks and tools before starting further work or continuation requests. Completed tool results remain in history, and skipped calls receive explicit cancellation results so the next caller-initiated send has valid call/result pairs.
 - `UserPromptSubmit` hooks run only for caller submissions (`send`). The automatic tool loop continues through `continue_after_tools`, which appends the empty user turn without hooks and without clearing the interrupt flag; never route it back through `send("")`.
 - `add_tool_result` retains structured `ToolResultBlock` history, including the call ID; never convert it to a plain text block before request translation.
@@ -430,7 +430,8 @@ cargo test --test repo_policy mutation_ci_scope
 - **`auto_execute_tools` defaults to `false`** (backwards compatibility)
 - **Context management is opt-in** — never silently mutate history
 - **`add_tool_result()` is sync** — no await needed
-- Hook event histories are structured JSON snapshots of internal `Message` values; never substitute placeholder objects. `PostToolUseEvent` includes the pending unmodified tool result.
+- Hook dispatch stops at the first decision. Each handler owns an independent snapshot of structured `Message` values. The last active hook phase of the last tool call can take the round's snapshot. Post-hooks see the pending original result and later calls see any replacement.
+- Preserve owned JSON trees when normalizing tool schemas and translating Anthropic tool calls and results. Assign owned values directly because interpolating them into `json!` serializes the payload again. The `tool_schema` and `anthropic_tool_replay` Criterion benchmarks exercise both paths.
 - SSE parsing must buffer across arbitrary reqwest transport chunks and emit every complete event through `eventsource-stream`; never parse `bytes_stream()` chunks as self-contained SSE messages.
 - The stream driver must signal end-of-transport to `StreamAccumulator` and call `finalize()`. `finish_reason` is optional in practice — llama.cpp, vLLM, and several local gateways never send it — and without the end-of-stream drain their content is discarded with no error. `flush()` is idempotent after a `finish_reason` flush, so it never double-emits.
 - Exactly one `StreamEvent::Finish` is emitted per stream, and it is the last event. `process_chunk` records the first `finish_reason` it sees but never emits the event; only `finalize()` does. A server that never reports one yields `FinishReason::Unspecified`, which must stay distinct from `FinishReason::Stop` — conflating them claims knowledge the SDK does not have.
@@ -452,7 +453,7 @@ cargo test --test repo_policy mutation_ci_scope
 - The include-backed `client/`, `hooks/`, `retry/`, `tools/`, and `types/` fragments preserve their parent public module paths; keep production source files below 600 lines and retain the repository-wide 800-line Rust architecture guard.
 - `ApiProtocol` selects the request path, the auth header, the request body and the streaming vocabulary together, in one place: `stream_request`. `OpenAIRequest` stays the single internal request representation and both call sites build one; the Anthropic translation happens at the transport boundary. Branching earlier means two request builders that drift.
 - Text and reasoning fragments are forwarded to the caller as they arrive; `StreamBuffers` holds neither. `push_text` and `push_reasoning` return the event carrying the fragment (`None` for an empty one), and `flush` drains only the assembled tool calls, whose arguments are not valid JSON until the last fragment lands. Re-buffering either channel restores the defect 0.10.0 fixed: a stream that advertises token-by-token delivery and hands over the whole response at the end.
-- Conversation history stores one text block per assistant turn. `utils::coalesce_text_blocks` joins the fragments at every site that builds a `Message::assistant` from streamed blocks, so what is replayed to the server is unchanged by the delivery granularity. It joins *adjacent* text only — text on either side of a tool call stays separate, because the call happened between them.
+- History stores one block per run of adjacent text. Manual receive uses `utils::append_history_block` as fragments arrive, then moves the pending turn into history at EOF or before a manual tool result. Automatic receive uses the same rule through `coalesce_text_blocks`. Preserve every caller-visible fragment and never join text across a tool call.
 - The end-of-transport sentinel, accumulator threading and batch flattening live once, in `utils::drive`, behind the `EventAccumulator` trait. That machinery fixes a real defect — content stranded in the buffers when a server never reports why it stopped — so a per-protocol transcription of it is a second place for that defect to return.
 - The accumulators own only their wire decoding. Everything they do with the results — the text and reasoning buffers, the tool-call map, the first-seen finish reason, and the drain order — lives once in `utils::buffers::StreamBuffers`, which is where four invariants are decided rather than restated per protocol: exactly one `Finish` and it is last, `Unspecified` distinct from `Stop`, reasoning with no path into the text buffer, and ascending tool-call order. The two copies this replaced had already drifted in their tool-argument error text.
 - `StreamBuffers::push_reasoning` owns the `capture_reasoning` check, so no decoder can route reasoning into the text buffer by forgetting it. `tool_call()` opens a call on first mention (OpenAI never announces one) and `open_tool_call()` refuses to (Anthropic always sends `content_block_start` first, so a fragment for an index that never opened has nothing to attach to). Keep both; they are different policies, not an accessor and its convenience wrapper.
@@ -477,7 +478,7 @@ cargo test --test repo_policy mutation_ci_scope
 - For compatible lockfile refreshes, verify the complete updated lockfile with `cargo +1.85 check --all-features --all-targets --workspace --locked`. If a refresh moves `yoke-derive` to a release that fails that check, pin it back to the newest release that passes with `cargo update -p yoke-derive --precise <version>`.
 - Base64 safety: use base64 0.23 without its default `simd-unsafe` feature unless a measured need justifies enabling it
 - GitHub Actions: pin every third-party action to an immutable full commit SHA with a version comment; Dependabot maintains the pins
-- Mutation installer: `taiki-e/install-action` is pinned at v2.91.3. The workflow-policy test asserts the exact SHA and version comment, so update the workflow, test, and this note together.
+- Mutation installer: `taiki-e/install-action` is pinned at v2.91.7. The workflow-policy test asserts the exact SHA and version comment, so update the workflow, test, and this note together.
 - Actionlint reads `.github/actionlint.yaml` for the mutation runner's custom `homelab-1` and `open-agent-sdk-rust-mutants` labels. Keep those labels aligned with the CI workflow and the registered runner.
 - Workflow permissions: default to `contents: read` and grant additional permissions only to the job that requires them
 - GitHub is the canonical CI and release host. Linux and macOS jobs both run on GitHub Actions runners; no external runner host is involved. Do not add CI configuration that routes test or coverage jobs to non-GitHub runners.
@@ -535,7 +536,7 @@ Recover a partial publication by re-running the workflow on the same tag. If cra
 has the version, the workflow compares every packaged file with the tag's package before skipping
 the upload and creating the GitHub release. A difference fails the run.
 
-## Security Advisories (resolved in v0.6.5, current v0.11.15)
+## Security Advisories (resolved in v0.6.5, current v0.11.16)
 
 RUSTSEC-2024-0449 resolved (v0.6.5):
 
@@ -561,6 +562,9 @@ url raised to 2.5.9 with a `Cargo.toml` floor (released in v0.11.11):
 - Lockfile and direct requirement updated to resolve RUSTSEC-2026-0592 / GHSA-hrj5-67jp-wqp9 (2026-11-20): `Url::origin()` (and `url::quirks::origin()`) recursed on each `blob:` prefix of a nested `blob:` URL, so a 50,020-byte URL overflowed the stack of a spawned thread and aborted the process, uncatchable by `catch_unwind()`. 2.5.9 follows the URL Standard and never recurses (servo/rust-url#1186). Unlike the `rustls-webpki` case above, `url` is compiled in every build here: `reqwest` requires `url = "2.4"`, which admits the vulnerable range, so `Cargo.toml` now carries `url = "2.5.9"` — a security floor on a dependency the SDK never calls, not an unused dependency to be removed by a cleanup. The lockfile alone would protect only this checkout.
 
 ## Current Version
+
+**v0.11.16**. Streaming history, tool hooks, schema normalization and Anthropic request
+translation use fewer copies. No public API changed. See CHANGELOG.md [0.11.16].
 
 **v0.11.15**. An OpenAI-protocol chunk whose `finish_reason` is the empty string is treated as
 carrying no finish reason, so streams from gateways that send `""` in place of `null` no longer

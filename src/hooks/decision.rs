@@ -81,6 +81,10 @@ impl HookDecision {
         self.modified_input.as_ref()
     }
 
+    pub(crate) fn into_modified_input(self) -> Option<Value> {
+        self.modified_input
+    }
+
     /// Returns the modified prompt, if any.
     pub fn modified_prompt(&self) -> Option<&str> {
         self.modified_prompt.as_deref()
