@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Maintenance
+
+- Updated the pinned GitHub Actions to `taiki-e/install-action` v2.91.7 and
+  `softprops/action-gh-release` v3.1.0. The workflow policy checks the new
+  installer commit and version. The cargo-mutants version stays at 27.1.0.
+
 ## [0.11.16] - 2026-12-26
 
 This patch reduces copying in streaming, tool execution, and request preparation.
