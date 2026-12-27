@@ -1,7 +1,8 @@
-use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
+use criterion::{BatchSize, BenchmarkId, Criterion, criterion_group, criterion_main};
 use open_agent::{
-    ContentBlock, Message, MessageRole, TextBlock, ToolResultBlock, ToolUseBlock, estimate_tokens,
-    is_approaching_limit, truncate_messages,
+    AnthropicRequest, ContentBlock, Message, MessageRole, OpenAIContent, OpenAIFunction,
+    OpenAIMessage, OpenAIRequest, OpenAIToolCall, TextBlock, Tool, ToolResultBlock, ToolUseBlock,
+    estimate_tokens, is_approaching_limit, truncate_messages,
 };
 use serde_json::json;
 use std::hint::black_box;
@@ -156,6 +157,60 @@ fn bench_realistic_workflow(c: &mut Criterion) {
     group.finish();
 }
 
+fn bench_anthropic_tool_replay(c: &mut Criterion) {
+    let mut group = c.benchmark_group("anthropic_tool_replay");
+    for (calls, bytes) in [(1, 32), (1, 65_536), (4, 65_536)] {
+        let tools: Vec<_> = (0..calls)
+            .map(|i| OpenAIToolCall {
+                id: format!("call_{i}"),
+                call_type: "function".into(),
+                function: OpenAIFunction {
+                    name: "search".into(),
+                    arguments: json!({"filter": {"tags": ["rust", "sdk"]}}).to_string(),
+                },
+            })
+            .collect();
+        let mut messages = vec![OpenAIMessage {
+            role: "assistant".into(),
+            content: None,
+            tool_calls: Some(tools),
+            tool_call_id: None,
+        }];
+        messages.extend((0..calls).map(|i| OpenAIMessage {
+            role: "tool".into(),
+            content: Some(OpenAIContent::Text("a".repeat(bytes))),
+            tool_calls: None,
+            tool_call_id: Some(format!("call_{i}")),
+        }));
+        let request = OpenAIRequest {
+            model: "m".into(),
+            messages,
+            stream: true,
+            max_tokens: None,
+            temperature: None,
+            tools: None,
+        };
+        group.bench_function(format!("{calls}x{bytes}"), |b| {
+            b.iter(|| AnthropicRequest::from_openai(black_box(&request)));
+        });
+    }
+}
+
+fn bench_tool_schema(c: &mut Criterion) {
+    let schema = json!({
+        "query": "str",
+        "limit": {"type": "integer", "default": 5},
+        "tags": {"type": "array", "items": {"type": "string"}, "optional": true}
+    });
+    c.bench_function("tool_schema", |b| {
+        b.iter_batched(
+            || schema.clone(),
+            |input| Tool::new("search", "Search", input, |args| async move { Ok(args) }),
+            BatchSize::SmallInput,
+        );
+    });
+}
+
 criterion_group!(
     benches,
     bench_estimate_tokens_by_count,
@@ -164,5 +219,7 @@ criterion_group!(
     bench_truncate_messages_with_tools,
     bench_is_approaching_limit,
     bench_realistic_workflow,
+    bench_anthropic_tool_replay,
+    bench_tool_schema,
 );
 criterion_main!(benches);

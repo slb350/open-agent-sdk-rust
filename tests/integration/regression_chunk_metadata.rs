@@ -13,10 +13,10 @@
 //! a field nobody reads. Each omission must now be tolerated.
 
 use crate::common::{
-    DONE, collect_events, options_for, sole_finish_reason, sse_server, text_of_events,
+    DONE, collect_events, drain_text, options_for, sole_finish_reason, sse_server, text_of_events,
 };
 use futures::StreamExt;
-use open_agent::{Client, ContentBlock, FinishReason, query};
+use open_agent::{Client, FinishReason, query};
 use serde_json::json;
 
 fn frame(chunk: serde_json::Value) -> String {
@@ -66,14 +66,7 @@ async fn a_chunk_with_choices_alone_is_delivered_through_a_client() {
     let mut client = Client::new(options_for(&server)).expect("client");
 
     client.send("hi").await.expect("send");
-    let mut text = String::new();
-    while let Some(block) = client.receive().await.expect("receive") {
-        if let ContentBlock::Text(block) = block {
-            text.push_str(&block.text);
-        }
-    }
-
-    assert_eq!(text, "ok");
+    assert_eq!(drain_text(&mut client).await, "ok");
     assert_eq!(client.finish_reason(), Some(&FinishReason::Stop));
 }
 

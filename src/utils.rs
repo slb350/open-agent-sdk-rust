@@ -37,6 +37,7 @@ mod test_support;
 
 pub use accumulator::StreamAccumulator;
 pub use anthropic_accumulator::AnthropicAccumulator;
+pub(crate) use coalesce::append_history_block;
 pub use coalesce::coalesce_text_blocks;
 pub use driver::{EventAccumulator, drive};
 pub use sse::{parse_anthropic_sse_stream, parse_sse_stream};

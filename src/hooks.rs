@@ -21,6 +21,17 @@ include!("hooks/decision.rs");
 include!("hooks/handlers.rs");
 include!("hooks/registry.rs");
 
+// Observers receive independent snapshots. The last handler can take the original.
+async fn dispatch<E: Clone>(handlers: &[HookHandler<E>], event: E) -> Option<HookDecision> {
+    let (last, preceding) = handlers.split_last()?;
+    for handler in preceding {
+        if let Some(decision) = handler(event.clone()).await {
+            return Some(decision);
+        }
+    }
+    last(event).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

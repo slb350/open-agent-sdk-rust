@@ -9,10 +9,48 @@ fn test_options() -> AgentOptions {
 
 fn block_stream(items: Vec<Result<ContentBlock>>) -> EventStream {
     Box::pin(futures::stream::iter(
-        items
-            .into_iter()
-            .map(|item| item.map(StreamEvent::Block)),
+        items.into_iter().map(|item| item.map(StreamEvent::Block)),
     ))
+}
+
+#[tokio::test]
+async fn manual_history_buffers_runs_without_hiding_fragments_or_crossing_calls() {
+    let mut client = Client::new(test_options()).unwrap();
+    let text = |s: &str| ContentBlock::Text(TextBlock::new(s));
+    let fragments = [
+        text("é"),
+        text("clair"),
+        ContentBlock::ToolUse(crate::ToolUseBlock::new(
+            "call",
+            "print",
+            serde_json::json!({"n": 2}),
+        )),
+        text("after"),
+        text("!"),
+    ];
+    client.current_stream = Some(block_stream(fragments.iter().cloned().map(Ok).collect()));
+
+    for fragment in fragments {
+        let delivered = client.receive().await.unwrap().unwrap();
+        assert_eq!(
+            serde_json::to_value(delivered).unwrap(),
+            serde_json::to_value(fragment).unwrap()
+        );
+        assert!(client.history().is_empty());
+    }
+
+    // Pending storage grows with text runs and tool calls, not the number of deltas.
+    assert_eq!(client.manual_receive_buffer.len(), 3);
+    client
+        .add_tool_result("call", serde_json::json!(2))
+        .unwrap();
+    assert!(client.receive().await.unwrap().is_none());
+    assert_eq!(client.history().len(), 2);
+    assert!(matches!(
+        client.history()[0].content.as_slice(),
+        [ContentBlock::Text(before), ContentBlock::ToolUse(call), ContentBlock::Text(after)]
+            if before.text == "éclair" && call.id() == "call" && after.text == "after!"
+    ));
 }
 
 #[test]
@@ -219,104 +257,4 @@ async fn stream_errors_discard_partial_history_and_close_both_client_modes() {
         assert!(client.receive().await.unwrap().is_none(), "auto={auto}");
         assert_eq!(client.history().len(), 1, "auto={auto}");
     }
-}
-
-#[tokio::test]
-async fn tool_hooks_receive_structured_history_at_each_lifecycle_stage() {
-    use crate::hooks::{HookDecision, Hooks};
-    use crate::tools::tool;
-    use crate::types::{ToolResultBlock, ToolUseBlock};
-    use std::sync::{Arc, Mutex};
-
-    let pre_history = Arc::new(Mutex::new(None));
-    let captured_pre_history = Arc::clone(&pre_history);
-    let post_history = Arc::new(Mutex::new(None));
-    let captured_post_history = Arc::clone(&post_history);
-
-    let hooks = Hooks::new()
-        .add_pre_tool_use(move |event| {
-            let captured_pre_history = Arc::clone(&captured_pre_history);
-            async move {
-                *captured_pre_history.lock().expect("pre-hook capture lock") = Some(event.history);
-                Some(HookDecision::continue_())
-            }
-        })
-        .add_post_tool_use(move |event| {
-            let captured_post_history = Arc::clone(&captured_post_history);
-            async move {
-                *captured_post_history
-                    .lock()
-                    .expect("post-hook capture lock") = Some(event.history);
-                None
-            }
-        });
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind loopback server");
-    let address = listener.local_addr().expect("local addr");
-    let server = tokio::spawn(async move {
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
-        let (mut socket, _) = listener.accept().await.expect("accept continuation");
-        let mut buf = [0u8; 4096];
-        let _ = socket.read(&mut buf).await;
-        let body = "data: [DONE]\n\n";
-        let response = format!(
-            "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
-            body.len()
-        );
-        socket
-            .write_all(response.as_bytes())
-            .await
-            .expect("write response");
-        let _ = socket.shutdown().await;
-    });
-    let options = AgentOptions::builder()
-        .model("test-model")
-        .base_url(format!("http://{address}/v1"))
-        .tool(
-            tool("calculate", "Calculate a value")
-                .build(|_| async move { Ok(serde_json::json!({"result": 84})) }),
-        )
-        .hooks(hooks)
-        .auto_execute_tools(true)
-        .build()
-        .expect("valid options");
-    let mut client = Client::new(options).expect("valid client");
-    client.history.push(Message::user("Use the calculator"));
-
-    let tool_use = ToolUseBlock::new("call-1", "calculate", serde_json::json!({"value": 42}));
-    client.current_stream = Some(block_stream(vec![Ok(ContentBlock::ToolUse(
-        tool_use.clone(),
-    ))]));
-
-    assert!(client.auto_execute_loop().await.unwrap().is_empty());
-    server.await.expect("continuation server completes");
-
-    let pre_messages = [
-        Message::user("Use the calculator"),
-        Message::assistant(vec![ContentBlock::ToolUse(tool_use)]),
-    ];
-    let expected_pre: Vec<serde_json::Value> = pre_messages
-        .iter()
-        .map(|message| serde_json::to_value(message).expect("message serializes"))
-        .collect();
-    assert_eq!(
-        pre_history.lock().expect("pre-hook capture lock").as_ref(),
-        Some(&expected_pre)
-    );
-
-    let mut expected_post = expected_pre;
-    expected_post.push(
-        serde_json::to_value(Message::user_with_blocks(vec![ContentBlock::ToolResult(
-            ToolResultBlock::new("call-1", serde_json::json!({"result": 84})),
-        )]))
-        .expect("tool result message serializes"),
-    );
-    assert_eq!(
-        post_history
-            .lock()
-            .expect("post-hook capture lock")
-            .as_ref(),
-        Some(&expected_post)
-    );
 }

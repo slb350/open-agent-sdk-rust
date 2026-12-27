@@ -79,27 +79,13 @@ impl Hooks {
     /// Each handler receives the same event snapshot. Returns `None` if no handler
     /// decides, including when the registry is empty.
     pub async fn execute_pre_tool_use(&self, event: PreToolUseEvent) -> Option<HookDecision> {
-        let (last, preceding) = self.pre_tool_use.split_last()?;
-        for handler in preceding {
-            let decision = handler(event.clone()).await;
-            if decision.is_some() {
-                return decision;
-            }
-        }
-        last(event).await
+        dispatch(&self.pre_tool_use, event).await
     }
 
     /// Runs post-tool handlers with the same first-decision behavior as
     /// [`execute_pre_tool_use`](Self::execute_pre_tool_use).
     pub async fn execute_post_tool_use(&self, event: PostToolUseEvent) -> Option<HookDecision> {
-        let (last, preceding) = self.post_tool_use.split_last()?;
-        for handler in preceding {
-            let decision = handler(event.clone()).await;
-            if decision.is_some() {
-                return decision;
-            }
-        }
-        last(event).await
+        dispatch(&self.post_tool_use, event).await
     }
 
     /// Executes all registered UserPromptSubmit hooks in order and returns the first decision.
@@ -110,14 +96,7 @@ impl Hooks {
         &self,
         event: UserPromptSubmitEvent,
     ) -> Option<HookDecision> {
-        let (last, preceding) = self.user_prompt_submit.split_last()?;
-        for handler in preceding {
-            let decision = handler(event.clone()).await;
-            if decision.is_some() {
-                return decision;
-            }
-        }
-        last(event).await
+        dispatch(&self.user_prompt_submit, event).await
     }
 }
 
