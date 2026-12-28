@@ -1449,6 +1449,7 @@ open-agent-sdk-rust/
 │   ├── dependabot.yml               # Grouped weekly Cargo dependency updates
 │   └── workflows/
 │       ├── ci.yml                   # GitHub CI (fmt, clippy, MSRV, Linux/macOS stable + beta matrix, security audit, mutation sweep, docs, LLVM Tarpaulin coverage, benchmarks)
+│       ├── publish-crate.yml        # Publishes vX.Y.Z tags to crates.io via trusted publishing
 │       └── scheduled-audit.yml      # Scheduled dependency audit
 ├── .markdownlint.json               # Markdown lint rules (disable MD013, allow duplicate sibling headings)
 ├── Cargo.toml
